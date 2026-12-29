@@ -1,0 +1,280 @@
+.journey {
+  height: 775svh;
+  position: relative;
+  isolation: isolate;
+}
+.world,
+.haze,
+.journey .hero,
+.screen {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+}
+.world {
+  pointer-events: none;
+  background: radial-gradient(ellipse, #a57850, #0b0e15);
+}
+.haze {
+  background:
+    linear-gradient(#03050a60, transparent 23%, transparent 65%, #03030799),
+    radial-gradient(ellipse, transparent 35%, #03030b66);
+  pointer-events: none;
+}
+.screen {
+  visibility: hidden;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  will-change: transform, opacity;
+}
+.screen.right {
+  justify-content: flex-end;
+}
+.screen:not([inert]) :is(button, a) {
+  pointer-events: auto;
+}
+.legend {
+  position: relative;
+  margin: 0 12%;
+  text-shadow: 0 2px 32px #02030666;
+}
+.legend:before {
+  content: "";
+  position: absolute;
+  inset: -38vh -20vw;
+  z-index: -1;
+  background: radial-gradient(ellipse, #010411aa, transparent 68%);
+}
+.exhibit h2 {
+  font-size: min(11vw, 19vh);
+  margin: 20px 0 12px;
+}
+.exhibit p {
+  font-size: clamp(19px, 2vw, 36px);
+  letter-spacing: -0.05em;
+}
+.study {
+  margin-top: 2.6rem;
+  display: flex;
+  align-items: center;
+  gap: 23px;
+  border-bottom: 1px solid #ffffff82;
+  padding: 12px 0;
+}
+.study span {
+  font: 22px Arial;
+}
+.hotspot {
+  position: absolute;
+  right: 10%;
+  width: 36%;
+  top: 22%;
+  height: 53%;
+  cursor: zoom-in;
+}
+.right .hotspot {
+  left: 10%;
+}
+.studio .legend {
+  width: 36%;
+  margin-right: 8%;
+}
+.studio h2 {
+  font-size: min(6vw, 10vh);
+  line-height: 1;
+  margin: 24px 0 36px;
+}
+.cap {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  width: 100%;
+  padding: 13px 0;
+  border-top: 1px solid #ffffff47;
+  font-size: clamp(18px, 1.6vw, 30px);
+  letter-spacing: -0.05em;
+}
+.cap span {
+  margin-left: auto;
+}
+.hover-art {
+  position: absolute;
+  width: 30%;
+  left: 15%;
+  border-radius: 6px;
+  transform: perspective(800px) rotateY(24deg) scale(0.78);
+  opacity: 0;
+  transition: 0.5s ease;
+  box-shadow: 0 18px 80px #09081466;
+}
+.studio:has(.cap:hover, .cap:focus-visible) .hover-art {
+  opacity: 1;
+  transform: perspective(800px) rotateY(10deg) scale(1);
+}
+.finale {
+  justify-content: center;
+  min-height: 0;
+}
+.finale h2 {
+  font-size: min(11vw, 16vh);
+  text-shadow: 0 4px 35px #090713;
+}
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  position: fixed;
+  bottom: 5vh;
+  right: 5vw;
+  z-index: 4;
+}
+.stepper b,
+.stepper button:first-child {
+  font: 19px Arial;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid #fff6;
+}
+.stepper button {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.track {
+  position: fixed;
+  bottom: 0;
+  height: 2px;
+  width: 100%;
+  background: #ffffff17;
+}
+.progress {
+  background: #fff3d9;
+  height: 100%;
+  transform-origin: left;
+}
+.journey .hero {
+  height: 100svh;
+}
+.journey .hero .stage {
+  min-height: 0;
+}
+.journey .loader {
+  position: absolute;
+}
+.links button {
+  font-size: min(6vw, 8vh);
+  padding: 1.6vh 0;
+}
+@media (max-aspect-ratio: 19/20) {
+  .screen:not(.finale) {
+    justify-content: center;
+    align-items: flex-end;
+  }
+  .legend,
+  .studio .legend {
+    margin: 0 0 13svh;
+    text-align: center;
+    width: 88%;
+  }
+  .exhibit h2 {
+    font-size: min(20vw, 12svh);
+    margin: 12px 0;
+  }
+  .exhibit .study {
+    margin: 1.6vh auto 0;
+  }
+  .hotspot,
+  .right .hotspot {
+    left: 10%;
+    top: 14%;
+    width: 80%;
+    height: 39%;
+  }
+  .studio h2 {
+    font-size: min(8vw, 4.5svh);
+    margin: 12px 0 18px;
+  }
+  .studio h2 br {
+    display: none;
+  }
+  .cap {
+    padding: 8px 0;
+    font-size: 17px;
+  }
+  .stepper {
+    bottom: 3svh;
+    left: 5vw;
+    justify-content: space-between;
+  }
+  .finale h2 {
+    font-size: 17vw;
+  }
+  .links button {
+    font-size: 12vw;
+  }
+  .hover-art {
+    top: 18%;
+    width: 60%;
+    left: 20%;
+  }
+  .legend:before {
+    inset: -18vh -25vw;
+    background: radial-gradient(ellipse, #030510dc, transparent 69%);
+  }
+}
+@media (max-height: 550px) and (min-aspect-ratio: 19/20) {
+  .cap {
+    padding: 4px 0;
+    font-size: 15px;
+  }
+  .studio h2 {
+    font-size: 7vh;
+    margin: 10px 0;
+  }
+  .stepper {
+    bottom: 2vh;
+  }
+  .study {
+    margin-top: 8px;
+  }
+  .links {
+    margin-top: 0;
+  }
+}
+.journey .hero[style*="pointer-events: none"] .controls button {
+  pointer-events: none;
+}
+.motion[hidden] {
+  display: none;
+}
+.journey .hero .controls button {
+  min-height: 44px;
+}
+.finale .cta {
+  background: #0d0a10aa;
+}
+.screen .legend {
+  isolation: isolate;
+}
+.journey .hero .title {
+  z-index: 2;
+}
+@media (max-height: 690px) and (max-aspect-ratio: 19/20) {
+  .studio .legend {
+    margin-bottom: 11vh;
+  }
+  .studio .cap {
+    padding: 4px;
+  }
+  .studio h2 {
+    margin: 6px auto;
+  }
+  .studio .legend:before {
+    background: radial-gradient(ellipse, #030510ef, transparent 70%);
+  }
+}

@@ -1,0 +1,240 @@
+/* The accessible text stays in the document while WebGL draws the display type. */
+.journey :is(h1, h2) {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  margin: 0 !important;
+  white-space: nowrap;
+}
+.journey .hero .title {
+  top: 15%;
+  left: 0;
+  width: 100%;
+  text-align: center;
+}
+.journey .title p {
+  margin: 0;
+  font-size: 11px;
+}
+.journey .portal {
+  left: 50%;
+  top: 48%;
+  width: min(62vh, 50vw);
+}
+.journey .orbit {
+  border: 1px solid #ffffffa8;
+  box-shadow:
+    0 0 12px #fff4,
+    inset 0 0 16px #fff4;
+  mask-image: conic-gradient(black, transparent 36%, #000a 62%, black);
+  animation-duration: 8s;
+}
+.journey .orbit i {
+  background: #fffeac;
+  box-shadow: 0 0 13px 4px #fff;
+}
+.journey .controls button {
+  pointer-events: auto;
+}
+.screen .legend,
+.journey .studio .legend {
+  position: absolute;
+  left: 4vw;
+  bottom: 7vh;
+  margin: 0;
+  width: max-content;
+  max-width: 40vw;
+  text-align: left;
+}
+.journey .right .legend {
+  left: auto;
+  right: 4vw;
+}
+.journey .legend:before {
+  inset: -12vh -10vw;
+}
+.journey .legend p:not(.micro) {
+  font-size: clamp(16px, 1.55vw, 26px);
+  margin: 5px 0;
+}
+.journey .legend .micro {
+  font-size: 10px;
+}
+.journey .study {
+  margin: 0;
+  padding: 4px 0;
+  min-height: 38px;
+}
+.journey .cap {
+  font-size: 16px;
+  padding: 7px 0;
+}
+.journey .hotspot {
+  left: 32%;
+  top: 20%;
+  width: 36%;
+  height: 51%;
+}
+.journey .finale .cta {
+  position: absolute;
+  top: 70%;
+  padding: 12px 24px;
+  font-size: clamp(16px, 1.65vw, 27px);
+}
+.journey .finale > p {
+  position: absolute;
+  top: 14%;
+}
+.journey .finale .foot {
+  bottom: 15vh;
+  justify-content: center;
+  font-size: 10px;
+}
+.journey .spark {
+  filter: drop-shadow(0 1px 7px #90641170);
+}
+.journey .spark-1,
+.journey .spark-3 {
+  left: 75%;
+  top: 18%;
+}
+.journey .spark-2,
+.journey .spark-4 {
+  left: 12%;
+  top: 23%;
+}
+@media (max-aspect-ratio: 19/20) {
+  .journey .portal {
+    top: 40%;
+    width: 82vw;
+  }
+  .journey .hero .title {
+    top: 11%;
+  }
+  .journey .title p {
+    font-size: 9px;
+  }
+  .journey .screen .legend,
+  .journey .studio .legend {
+    bottom: 16svh;
+    left: 5%;
+    right: auto;
+    margin: 0;
+    text-align: center;
+    width: 90%;
+    max-width: none;
+  }
+  .journey .study {
+    margin: auto;
+  }
+  .journey .hotspot {
+    left: 10%;
+    width: 80%;
+    top: 14%;
+    height: 45%;
+  }
+  .journey .controls {
+    bottom: 16vh;
+  }
+  .journey .spark {
+    left: 82%;
+    top: 32%;
+  }
+  .journey .finale .cta {
+    top: 62%;
+    gap: 12px;
+    padding: 10px 16px;
+  }
+  .journey .finale .foot {
+    bottom: 17vh;
+    gap: 6px 13px;
+    font-size: 9px;
+  }
+  .journey .finale .foot button {
+    margin: 0;
+  }
+}
+@media (max-height: 630px) and (min-aspect-ratio: 19/20) {
+  .journey .finale .foot {
+    bottom: 16vh;
+  }
+  .journey .finale .cta {
+    top: 62%;
+    padding: 5px 14px;
+  }
+  .journey .screen .legend {
+    bottom: 16vh;
+  }
+  .journey .cap {
+    padding: 3px 0;
+  }
+}
+
+.journey .studio .legend:before,
+.journey .exhibit-0 .legend:before {
+  background: radial-gradient(ellipse, #fff7e8f2 16%, transparent 70%);
+}
+.journey .hero .title p {
+  color: #062a25;
+  text-shadow:
+    0 0 6px #fff,
+    0 0 10px #fff,
+    0 0 15px #fff;
+}
+.journey .finale .foot {
+  justify-content: center;
+  gap: 12px 24px;
+  text-shadow: 0 1px 4px #000;
+}
+.journey .finale .foot button {
+  margin: 0;
+}
+@media (min-aspect-ratio: 19/20) {
+  .journey .hero .title {
+    top: 16%;
+    left: 5%;
+    width: auto;
+  }
+  .journey .hero .title p {
+    text-align: left;
+  }
+  .journey .finale .cta {
+    top: 68%;
+  }
+  .journey .exhibit-1 .legend,
+  .journey .studio .legend {
+    right: auto;
+    left: 4vw;
+  }
+  .journey .studio .legend {
+    bottom: 6vh;
+  }
+}
+@media (max-aspect-ratio: 19/20) {
+  .journey .hero .title {
+    top: 72%;
+  }
+  .journey .finale > p {
+    top: 10%;
+  }
+  .journey .finale .foot {
+    gap: 6px 12px;
+  }
+  .journey .studio .legend {
+    width: 82%;
+    left: 9%;
+  }
+  .journey .studio .legend:before {
+    background: radial-gradient(ellipse, #fff7e8f7 32%, transparent 74%);
+  }
+}
+@media (max-height: 630px) and (min-aspect-ratio: 19/20) {
+  .journey .studio .legend {
+    bottom: 16vh;
+  }
+  .journey .finale .cta {
+    top: 61%;
+  }
+}

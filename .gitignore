@@ -49,3 +49,7 @@ next-env.d.ts
 /three.js-master/
 /three.js-master-temp/
 *.zip
+
+/dist/
+/work/
+/outputs/
