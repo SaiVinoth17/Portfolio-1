@@ -1,297 +1,272 @@
-import { lettering } from "./lettering";
-import { surfaces } from "./surfaces";
-import { passage, approach, crossing, gateZ } from "./passage";
-import { useEffect, useRef } from "react";
 import * as T from "three";
-import { realm } from "./realms";
-import { compositor } from "./cinema";
-import { lightStudio } from "./objects";
+import { useEffect, useRef } from "react";
+import { production, quad } from "./reference";
 import { travel } from "./path";
 
-function build(el: HTMLDivElement) {
-  const gl = new T.WebGLRenderer({
-    alpha: false,
-    powerPreference: "high-performance",
-  });
-  el.appendChild(gl.domElement);
-  const lens = new T.PerspectiveCamera(46, 1, 0.04, 90);
-  const env = lightStudio();
-  const places = Array.from({ length: 6 }, (_, i) => realm(i, env));
-  const type = places.map(({ scene }, i) => lettering(scene, i));
-  const wind = places.map(({ scene, land, subject }, i) =>
-    surfaces(scene, land, subject, i),
+import downsample from "./down.frag?raw";
+import upsample from "./up.frag?raw";
+import lens from "./composite.frag?raw";
+const cuts = [
+  [0, 0.59],
+  [0.34, 0.66],
+  [0.4, 0.6],
+  [0.34, 0.66],
+  [0.78, 0.8],
+  [0, 1],
+];
+function build(el: HTMLDivElement, fail: () => void) {
+  const gl = new T.WebGLRenderer({ powerPreference: "high-performance" });
+  el.append(gl.domElement);
+  const reel = production(gl);
+  const post = new T.Scene(),
+    cam = new T.Camera();
+  const type =
+    gl.extensions.has("EXT_color_buffer_float") &&
+    !matchMedia("(pointer:coarse)").matches
+      ? T.HalfFloatType
+      : T.UnsignedByteType;
+  const targets = [0, 1, 2].map(() => new T.WebGLRenderTarget(1, 1, { type }));
+  const pyramid = Array.from(
+    { length: matchMedia("(pointer:coarse)").matches ? 2 : 3 },
+    () => new T.WebGLRenderTarget(1, 1, { depthBuffer: false, type }),
   );
-  const post = compositor();
-  const targets = [0, 1].map(
-    () => new T.WebGLRenderTarget(1, 1, { samples: 2 }),
-  );
-
-  const gates = places.slice(0, -1).map(({ scene, subject }, i) => {
-    const gate = passage(i, subject, targets[1].texture);
-    scene.add(gate.group);
-    return gate;
-  });
-  const arrivals = places.map(({ scene }, i) => {
-    const obj = approach(i);
-    scene.add(obj);
-    return obj;
-  });
-  const pointer = new T.Vector2(),
-    mouse = new T.Vector2();
-  const smooth = T.MathUtils.smoothstep;
-  const look = new T.Vector3();
-  lens.near = 0.008;
-  function move(e: PointerEvent) {
-    pointer.set(
-      (2 * e.clientX) / innerWidth - 1,
-      1 - (2 * e.clientY) / innerHeight,
+  const filter = (fragmentShader: string) => {
+    const scene = new T.Scene();
+    const uniforms = quad(
+      scene,
+      new T.ShaderMaterial({
+        fragmentShader,
+        vertexShader:
+          "varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}",
+        uniforms: {
+          tDiffuse: { value: null },
+          uHalfPixel: { value: new T.Vector2() },
+        },
+      }),
     );
-  }
+    return {
+      scene,
+      run: (src: T.WebGLRenderTarget, dst: T.WebGLRenderTarget) => {
+        uniforms.tDiffuse.value = src.texture;
+        uniforms.uHalfPixel.value.set(0.5 / src.width, 0.5 / src.height);
+        gl.setRenderTarget(dst);
+        gl.render(scene, cam);
+      },
+    };
+  };
+  const shrink = filter(downsample),
+    expand = filter(upsample);
+  const u = quad(
+    post,
+    new T.ShaderMaterial({
+      uniforms: {
+        fromScene: { value: null },
+        blurred: { value: null },
+        rays: { value: null },
+        toScene: { value: null },
+        progress: { value: 0 },
+        aspect: { value: 1 },
+        tick: { value: 0 },
+        stage: { value: 0 },
+        positionOnTrack: { value: 0 },
+      },
+      vertexShader:
+        "varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}",
+      fragmentShader: lens,
+    }),
+  );
+  const goal = new T.Vector2(0, 0),
+    mouse = goal.clone();
+  let drag = false,
+    x = 0,
+    y = 0,
+    frame = 0,
+    disposed = false,
+    started = false,
+    playing = false;
   function resize() {
     const w = el.clientWidth,
       h = el.clientHeight;
     gl.setPixelRatio(
-      Math.min(devicePixelRatio, 1.6, Math.sqrt(1620000 / (w * h))),
+      Math.min(devicePixelRatio, 1.65, Math.sqrt(1660000 / (w * h))),
     );
     gl.setSize(w, h);
-    for (const target of targets)
-      target.setSize(gl.domElement.width, gl.domElement.height);
-    lens.aspect = w / h;
-    post.uniforms.aspect.value = w / h;
+    u.aspect.value = w / h;
+    pyramid.forEach((t, i) =>
+      t.setSize(
+        Math.max(1, gl.domElement.width >> (i + 1)),
+        Math.max(1, gl.domElement.height >> (i + 1)),
+      ),
+    );
+    targets.forEach((t) =>
+      t.setSize(gl.domElement.width, gl.domElement.height),
+    );
   }
   const observer = new ResizeObserver(resize);
   observer.observe(el);
   resize();
-  window.addEventListener("pointermove", move);
-  const { sin, cos } = Math;
-  function render(i: number, delta: number, time: number, slot: number) {
-    const { scene, subject: g, land, sky } = places[i];
-
-    const wide = lens.aspect >= 0.95;
-    const rest = wide ? 6.85 : Math.max(7, 6.15 / lens.aspect);
-    type[i](delta, lens.aspect, rest, time);
-    wind[i](time, delta);
-    const departure = Math.max(delta, 0);
-    const k = smooth(departure, 0.025, 0.27);
-    const u = sky.material.uniforms;
-    u.t.value = time;
-    u.aspect.value = lens.aspect;
-    g.position.x = 0;
-    const scale = wide ? Math.min(1.19, lens.aspect * 0.74) : 1.08;
-    g.scale.setScalar(scale);
-    g.position.y = 0.075 * sin(time * 0.87 + i);
-    g.rotation.set(
-      0.14 * sin(time * 0.43) + mouse.y * 0.17,
-      0.18 * sin(time * 0.37) + mouse.x * 0.2,
-      0.09 * cos(time * 0.49),
+  function move(e: PointerEvent) {
+    goal.set(
+      (e.clientX / innerWidth) * 2 - 1,
+      1 - (e.clientY / innerHeight) * 2,
     );
-    if (i === 0) {
-      g.rotation.set(
-        -0.42 + mouse.y * 0.32 + 0.16 * cos(time * 0.43),
-        -0.33 + mouse.x * 0.36,
-        time * 0.082,
+    if (drag && travel.position > 4.85) {
+      reel.mapState.x = T.MathUtils.clamp(
+        reel.mapState.x + (x - e.clientX) * 0.004,
+        -1,
+        1,
       );
-      g.scale.multiplyScalar(wide ? 1.11 : 1.06);
-      g.children.forEach((leaf, j) => {
-        if (j >= 27) return;
-        leaf.rotation.z =
-          leaf.userData.base + sin(time * 0.61 + leaf.userData.layer) * 0.11;
-        leaf.rotation.x = 0.08 * sin(j + time * 0.8) + k * 0.18;
-      });
-      land.rotation.z = time * 0.026;
-      land.position.y = 0.28 * sin(time * 0.43);
+      reel.mapState.y = T.MathUtils.clamp(
+        reel.mapState.y + (e.clientY - y) * 0.005,
+        -1,
+        1,
+      );
     }
-    if (i === 1) {
-      g.rotation.z = 0.12;
-      g.scale.multiplyScalar(wide ? 1.24 : 1);
-      g.children.forEach((obj, j) => {
-        obj.position.y = 0.18 * sin(time + j * 1.8);
-        obj.rotation.y = (1 - j) * (0.4 + 0.21 * cos(time * 0.82));
-        obj.position.x = (j - 1) * (1.48 + k * 2);
-      });
-      land.position.y = sin(time * 0.43) * 0.35;
-    }
-    if (i === 2) {
-      g.rotation.x = 1.28 * sin(time * 0.22) + mouse.y * 0.33;
-      g.rotation.z = time * 0.26;
-      land.rotation.z = -0.11 + 0.07 * cos(time * 0.4);
-    }
-    if (i === 3) {
-      g.rotation.x -= 0.46;
-      g.rotation.z = 0.34;
-      g.children.forEach((o, j) => {
-        if (j >= 32 && j < 62) o.visible = j < 51 || sin(j - time * 2) > 0.18;
-      });
-    }
-    if (i === 4) {
-      land.rotation.z = time * 0.055 + delta * 1.8;
-      g.rotation.z = 0.48 + time * 0.17;
-      g.children.forEach((o, j) => {
-        o.rotation.z = 0.41 * sin(j * 0.25 + time);
-        o.position.y = o.userData.y * (1 + k * 2);
-        o.position.x = cos(time + j * 0.32) * (0.12 + k * 2);
-      });
-    }
-    if (i === 5) {
-      land.rotation.z = 0.33 + 0.18 * sin(time * 0.15);
-      land.rotation.y = time * 0.048;
-      g.rotation.z = time * 0.1;
-      g.scale.setScalar(wide ? 1.06 : 1.04);
-    }
-
-    // Pivot each model to present a clear line of flight. The view never
-    // backs away from the object as the scroll advances.
-    g.rotation.x *= 1 - k;
-    g.rotation.y *= 1 - k;
-    if (i === 3) g.rotation.z *= 1 - k;
-    g.position.y *= 1 - k;
-    if (i === 0) {
-      g.children.forEach((part, j) => {
-        if (j < 27) {
-          const a = part.rotation.z;
-          const spread = k * (0.42 + part.userData.layer * 0.06);
-          part.position.x = spread * cos(a);
-          part.position.y = spread * sin(a);
-          part.position.z =
-            part.userData.layer * 0.23 -
-            k * (0.48 + part.userData.layer * 0.28);
-        } else {
-          const close = smooth(departure, 0.055, 0.235);
-          part.scale.setScalar(1 - close);
-          part.visible = close < 1;
-        }
-      });
-    }
-    if (i === 1) g.children[1].position.y *= 1 - k;
-    if (i === 4) {
-      g.children.forEach((band, j) => {
-        const sign = j < 12 ? -1 : 1;
-        band.position.x = band.position.x * (1 - k) + k * 0.21 * sin(j);
-        band.position.y =
-          band.userData.y * (1 - k) +
-          k * sign * (0.57 + 0.17 * Math.abs(12 - j));
-        band.position.z = k * (0.12 * Math.abs(12 - j) - 0.42);
-        band.rotation.z = band.rotation.z * (1 - k);
-        band.rotation.x = k * 0.06 * sign;
-      });
-      g.rotation.z = (1 - k) * (0.45 + 0.6 * sin(time * 0.33));
-    }
-    const target = gates[i]?.align(departure) ?? g.position;
-    const fog = scene.fog as T.Fog;
-    const arriving = delta < 0;
-    const ahead = arriving ? Math.max(0, -delta) : 0;
-    const remaining = ahead / (1 - crossing);
-    const focus = smooth(Math.abs(delta), 0, arriving ? 0.34 : 0.265);
-    const locked = smooth(departure, 0.04, 0.33);
-    const bank = [-0.56, 0.41, -0.83, 0.36, -0.62, 0.52][i];
-    // Hermite depth curves meet at the threshold. The outgoing lens travels
-    // through z=0 and reaches the far plane of the bore, not just its face.
-    const s = departure / crossing;
-
-    const dive = Math.min(1, departure / 0.29);
-    const tunnel = Math.max(0, (departure - 0.29) / (crossing - 0.29));
-    const nearDepth =
-      departure <= 0.29
-        ? rest +
-          (1.74 - rest) * dive * dive * (3 - 2 * dive) +
-          3.42 * dive * dive * (1 - dive)
-        : 1.74 +
-          (gateZ - 1.74) * tunnel -
-          1.02 * tunnel * (1 - tunnel) * (1 - 2 * tunnel);
-    const extra =
-      remaining <= 1
-        ? 8.4 * remaining * remaining * (2.48 - 1.48 * remaining)
-        : 8.4 + 4.368 * (remaining - 1);
-    const depth = arriving ? rest + extra : Math.max(nearDepth, gateZ + 0.012);
-    const sweep = arriving
-      ? sin(Math.PI * Math.min(1, remaining)) ** 2
-      : sin(Math.PI * s) ** 2 * (1 - locked);
-    const yaw = (1 - focus) * mouse.x * 0.105;
-    const pitch = (1 - focus) * (mouse.y * 0.047 + (i === 3 ? 0.14 : 0));
-    const dx = [-1.32, 1.1, -1.42, 1.55, -0.74, 0.88][i];
-    const dy = [0.76, -1.24, 0.68, 1.35, -1.33, 0.91][i];
-    const align = smooth(departure, 0.02, 0.27);
-    lens.position.set(
-      depth * sin(yaw) + target.x * align + dx * sweep,
-      depth * sin(pitch) + target.y * align + dy * sweep,
-      depth * cos(pitch) * cos(yaw),
-    );
-    look.set(target.x * align, target.y * align, Math.min(0, depth - 1.5));
-    lens.lookAt(look);
-    const twist = arriving
-      ? bank * sin(Math.min(remaining, 1) * Math.PI) ** 2
-      : bank * sin(s * Math.PI) ** 2;
-    lens.rotateZ(twist + (i === 3 ? -0.055 : 0) * (1 - focus));
-    lens.fov = 46 + focus * 16;
-    lens.updateProjectionMatrix();
-    lens.projectionMatrix.elements[8] = 0;
-    lens.projectionMatrix.elements[9] = -(wide ? 0.04 : 0.21) * (1 - focus);
-    lens.projectionMatrixInverse.copy(lens.projectionMatrix).invert();
-    u.offset.value.set(yaw * 0.21 + sweep * 0.08, -pitch * 0.23 + sweep * 0.06);
-    fog.near = rest + extra - 1;
-    fog.far = rest + extra + [12, 16, 23, 31, 13, 26][i];
-    arrivals[i].position.z = rest;
-    arrivals[i].visible = arriving && extra > 0.01;
-    arrivals[i].rotation.z = remaining * 0.72;
-
-    gl.setRenderTarget(targets[slot]);
-    gl.render(scene, lens);
+    x = e.clientX;
+    y = e.clientY;
   }
-  let frame = 0,
-    previous = 0,
-    slow = 0;
+  function down(e: PointerEvent) {
+    if ((e.target as Element).closest("button,a,dialog")) return;
+    move(e);
+    drag = true;
+    travel.tracing = true;
+    reel.setTracing(true);
+  }
+  function up() {
+    drag = false;
+    travel.tracing = false;
+    reel.setTracing(false);
+  }
+  function zoom(e: Event) {
+    const step = (e as CustomEvent<number>).detail;
+    reel.mapState.zoom = T.MathUtils.clamp(reel.mapState.zoom + step, 1, 2.8);
+  }
+  const events = new AbortController(),
+    options = { signal: events.signal };
+  window.addEventListener("pointermove", move, options);
+  window.addEventListener("pointerdown", down, options);
+  window.addEventListener("pointerup", up, options);
+  window.addEventListener("pointercancel", up, options);
+  window.addEventListener("cityzoom", zoom, options);
+  el.addEventListener("webglcontextlost", fail, options);
+  const stick = new T.Vector2();
+  window.addEventListener(
+    "citystick",
+    (e) => stick.fromArray((e as CustomEvent<number[]>).detail),
+    options,
+  );
+  window.addEventListener(
+    "cityreset",
+    () => Object.assign(reel.mapState, { x: 0, y: 0, zoom: 1.02 }),
+    options,
+  );
+  let previous = 0;
   function draw(ms: number) {
-    frame = requestAnimationFrame(draw);
-    if (ms - previous > 42 && ms - previous < 420) slow++;
-    else slow = Math.max(0, slow - 1);
-    previous = ms;
-    if (slow === 14) {
-      for (const target of targets)
-        target.setSize(
-          Math.ceil(gl.domElement.width * 0.72),
-          Math.ceil(gl.domElement.height * 0.72),
-        );
-      slow = 15;
-    }
-    const t = ms * 0.001,
+    if (disposed) return;
+    const time = ms / 1000,
       p = travel.position,
-      index = Math.min(4, Math.floor(p)),
-      f = p - index;
-    mouse.lerp(pointer, 0.065);
+      i = Math.floor(p),
+      d = p - i;
+    const dt = Math.min(0.1, time - previous);
+    previous = time;
+    // Carry the final pose into the next shot and ease out interrupted holds.
+    const leaving = travel.departure;
+    if (
+      leaving >= 0 &&
+      (p > leaving + 0.6 ||
+        p < leaving - 0.4 ||
+        performance.now() - travel.departureTime > 3000)
+    )
+      travel.departure = -1;
+    const target = travel.departure >= 0 ? 1 : travel.charge;
+    travel.pose =
+      target > travel.pose
+        ? target
+        : T.MathUtils.lerp(travel.pose, target, 1 - Math.exp(-dt * 13));
+    if (travel.pose < 0.0001) travel.pose = 0;
 
-    // Render the destination first. Its only visible pixels before crossing
-    // belong to the depth-tested opening in the departing model.
-    if (f > 0.134) render(index + 1, f - 1, t, 1);
-    if (f < crossing) render(index, f, t, 0);
-    const u = post.uniforms;
-    u.a.value = targets[f < crossing ? 0 : 1].texture;
-    u.time.value = t;
-    u.flight.value = Math.sin(Math.PI * f) ** 2;
+    if (p > 4.85 && stick.lengthSq()) {
+      const state = reel.mapState;
+      state.x = T.MathUtils.clamp(state.x + stick.x * dt * 1.2, -1, 1);
+      state.y = T.MathUtils.clamp(state.y + stick.y * dt * 1.2, -1, 1);
+    }
+    mouse.lerp(
+      goal,
+      p < 0.5 ? 1 - Math.pow(0.8, dt * 60) : 1 - Math.exp(-dt / 0.12),
+    );
+    u.positionOnTrack.value = p;
+    const transition = T.MathUtils.clamp(
+      (d - cuts[i][0]) / (cuts[i][1] - cuts[i][0]),
+      0,
+      1,
+    );
+    const shouldPlay = p > 1.28 && p < 2.72;
+    if (playing !== shouldPlay) {
+      playing = shouldPlay;
+      if (playing) void reel.video.play().catch(() => {});
+      else reel.video.pause();
+    }
+    if (transition < 1) {
+      reel.draw(i, p, time, mouse, targets[0]);
+      if (i === 0) {
+        reel.frostU.tDiffuse.value = targets[0].texture;
+        gl.setRenderTarget(targets[2]);
+        gl.render(reel.ice, cam);
+      }
+    }
+    if (transition > 0) reel.draw(i + 1, p, time, mouse, targets[1]);
+    const primary = targets[transition === 1 ? 1 : i === 0 ? 2 : 0];
+    u.fromScene.value = primary.texture;
+    u.rays.value = reel.gardenU.uAtlas.value;
+    if (p > 0.49 && p < 3.18) {
+      pyramid.forEach((dst, j) =>
+        shrink.run(j ? pyramid[j - 1] : primary, dst),
+      );
+      for (let j = pyramid.length - 1; j > 0; j--)
+        expand.run(pyramid[j], pyramid[j - 1]);
+      u.blurred.value = pyramid[0].texture;
+    } else u.blurred.value = primary.texture;
+    u.toScene.value = targets[1].texture;
+    u.progress.value = transition === 1 ? 0 : transition;
+    u.tick.value = time;
+    u.stage.value = i;
     gl.setRenderTarget(null);
-    gl.render(post.scene, post.camera);
+    gl.render(post, cam);
+    if (!started) {
+      started = true;
+      travel.ready = true;
+      window.dispatchEvent(new Event("worldready"));
+    }
+    frame = requestAnimationFrame(draw);
   }
-  draw(0);
-  travel.ready = true;
-  window.dispatchEvent(new Event("worldready"));
+  reel.ready
+    .then(() => {
+      if (!disposed) frame = requestAnimationFrame(draw);
+    })
+    .catch((error) => {
+      if (!disposed) {
+        console.error(error);
+        fail();
+      }
+    });
   return () => {
-    travel.ready = false;
-    window.removeEventListener("pointermove", move);
+    disposed = true;
+    travel.ready = travel.tracing = false;
+    travel.departure = -1;
+    travel.pose = 0;
+    events.abort();
     observer.disconnect();
     cancelAnimationFrame(frame);
-    for (const root of [...places.map((p) => p.scene), post.scene])
-      root.traverse((o) => {
-        if ("geometry" in o) {
-          const m = o as T.Mesh;
-          m.geometry.dispose();
-          for (const mat of [m.material].flat()) {
-            if ("map" in mat && mat.map instanceof T.Texture) mat.map.dispose();
-            mat.dispose();
-          }
-          if (m instanceof T.InstancedMesh) m.dispose();
+    reel.dispose();
+    targets.forEach((t) => t.dispose());
+    pyramid.forEach((t) => t.dispose());
+    for (const pass of [post, shrink.scene, expand.scene])
+      pass.traverse((o) => {
+        if (o instanceof T.Mesh) {
+          o.geometry.dispose();
+          o.material.dispose();
         }
       });
-    targets.forEach((t) => t.dispose());
-    env.dispose();
     gl.dispose();
     gl.domElement.remove();
   };
@@ -299,17 +274,11 @@ function build(el: HTMLDivElement) {
 export default function World({ fail }: { fail: () => void }) {
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const el = root.current!;
     try {
-      const clean = build(el);
-      el.addEventListener("webglcontextlost", fail);
-      return () => {
-        el.removeEventListener("webglcontextlost", fail);
-        clean();
-      };
+      return build(root.current!, fail);
     } catch {
       fail();
     }
   }, []);
-  return <div aria-hidden className="world" ref={root} />;
+  return <div className="world" ref={root} aria-hidden />;
 }

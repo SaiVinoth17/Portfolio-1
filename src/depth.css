@@ -238,3 +238,41 @@
     top: 61%;
   }
 }
+
+.dock .continue {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  touch-action: manipulation;
+}
+
+.dock .continue.holding::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  content: "";
+  background: #335d55;
+  transform-origin: left;
+  animation: fill-flight var(--hold) linear both;
+}
+
+@keyframes fill-flight {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.journey .orbit {
+  box-shadow:
+    0 0 14px #d9fff377,
+    inset 0 0 15px #d9fff344;
+}
+
+.journey .portal path {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 6px #b1ffcd);
+}

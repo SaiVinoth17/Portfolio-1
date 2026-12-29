@@ -126,6 +126,7 @@ export function Hero({
         </div>
         <div className="shade" />
         <div className="portal" aria-hidden>
+          {!paused && <span className="orbit-prompt">Draw an orbit</span>}
           <div className="orbit">
             <i />
           </div>

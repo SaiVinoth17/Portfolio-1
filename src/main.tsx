@@ -1,3 +1,4 @@
+import { FlightButton } from "./FlightButton";
 import { createRoot } from "react-dom/client";
 import {
   lazy,
@@ -18,7 +19,7 @@ import "@fontsource/italianno";
 import "@fontsource-variable/bodoni-moda";
 import "./style.css";
 import { Hero } from "./Hero";
-import { direct, distance } from "./path";
+import { direct, distance, travel, wheelScale } from "./path";
 import {
   email,
   sections as flatSections,
@@ -71,8 +72,11 @@ function App() {
     open(-2);
     requestAnimationFrame(() => {
       if (immersive) {
-        scroll.current?.scrollTo(i * distance(), {
-          duration: Math.min(7.5, 1.25 + Math.abs(i - active) * 1.55),
+        scroll.current?.scrollTo(distance(i), {
+          duration:
+            Math.abs(i - active) === 1
+              ? [3.5, 3, 2.15, 3, 2.6][Math.min(i, active)]
+              : Math.min(7.5, 1.25 + Math.abs(i - active) * 1.55),
           easing: (t) => t * t * (3 - 2 * t),
           force: true,
         });
@@ -131,14 +135,59 @@ function App() {
       update();
       return () => window.removeEventListener("scroll", update);
     }
-    const lenis = new Lenis({
-      duration: 1.15,
-      wheelMultiplier: 0.82,
+    let automatic = false,
+      gateTimer = 0;
+    const lenis: Lenis = new Lenis({
+      lerp: 0.075,
+      syncTouch: true,
+      syncTouchLerp: 0.075,
+      touchInertiaExponent: 0,
+      virtualScroll: (e) => {
+        if (e.event.ctrlKey || dialog.current?.open) return false;
+        if (travel.charge > 0 || automatic) {
+          if (e.event.cancelable) e.event.preventDefault();
+          return false;
+        }
+        const touch = e.event.type.startsWith("touch");
+        e.deltaY = Math.max(-500, Math.min(500, e.deltaY)) * wheelScale(touch);
+        // Use a timed camera move across each short gate, independent of wheel velocity.
+        if (e.deltaY > 0) {
+          const limit = lenis.limit;
+          for (const [from, to, seconds] of [
+            [0, 50, 3.5],
+            [225, 275, 3],
+            [525, 575, 1.25],
+            [900, 950, 3],
+          ]) {
+            const edge = (limit * from) / 1368;
+            if (
+              lenis.animatedScroll > edge + 1 ||
+              lenis.targetScroll + e.deltaY < edge
+            )
+              continue;
+            if (e.event.cancelable) e.event.preventDefault();
+            automatic = true;
+            const free = () => {
+              automatic = false;
+            };
+            lenis.scrollTo((limit * to) / 1368, {
+              duration: seconds,
+              easing: (t) => t * t * (3 - 2 * t),
+              onComplete: free,
+              onStart: () => {
+                gateTimer = window.setTimeout(free, seconds * 1000 + 150);
+              },
+            });
+            return false;
+          }
+        }
+        return true;
+      },
       autoRaf: false,
     });
     scroll.current = lenis;
     const dispose = direct(lenis, setActive);
-    if (i !== null) lenis.scrollTo(i * distance(), { immediate: true });
+    if (i !== null) lenis.scrollTo(distance(i), { immediate: true });
     function key(e: KeyboardEvent) {
       if (dialog.current?.open || e.altKey || e.ctrlKey || e.metaKey) return;
       const dir = ["ArrowDown", "ArrowRight", "PageDown"].includes(e.key)
@@ -150,22 +199,33 @@ function App() {
         e.preventDefault();
         if (!e.repeat)
           lenis.scrollTo(
-            Math.max(
-              0,
-              Math.min(
-                5,
-                (dir > 0
-                  ? Math.floor(scrollY / distance() + 0.012)
-                  : Math.ceil(scrollY / distance() - 0.012)) + dir,
+            distance(
+              Math.max(
+                0,
+                Math.min(
+                  5,
+                  (dir > 0
+                    ? Math.floor(travel.position + 0.012)
+                    : Math.ceil(travel.position - 0.012)) + dir,
+                ),
               ),
-            ) * distance(),
-            { duration: 2.45, easing: (t) => t * t * (3 - 2 * t) },
+            ),
+            {
+              duration: [3.5, 3, 2.15, 3, 2.6][
+                Math.max(
+                  0,
+                  Math.min(4, Math.round(travel.position) + (dir < 0 ? -1 : 0)),
+                )
+              ],
+              easing: (t) => t * t * (3 - 2 * t),
+            },
           );
       }
     }
     window.addEventListener("keydown", key);
     return () => {
       window.removeEventListener("keydown", key);
+      clearTimeout(gateTimer);
       dispose();
       scroll.current = null;
       gsap.killTweensOf(".cta,.camera,.card");
@@ -230,9 +290,10 @@ function App() {
             </button>
 
             {immersive && (
-              <button
-                className="continue"
-                onClick={() => jump((active + 1) % 6)}
+              <FlightButton
+                key={active}
+                duration={active === 1 ? 3000 : 1500}
+                onTravel={() => jump((active + 1) % 6)}
               >
                 {active === 5
                   ? "Return to start"
@@ -240,7 +301,7 @@ function App() {
                     ? "Enter world"
                     : stops[active + 1]}
                 <span>{active === 5 ? "↑" : "↓"}</span>
-              </button>
+              </FlightButton>
             )}
             <button
               aria-label="Menu"
@@ -280,22 +341,18 @@ function App() {
               aria-label={"Collect star in " + stops[active]}
               onClick={collect}
             >
-              <svg viewBox="0 0 48 48" aria-hidden>
-                <path
-                  d="M24 1Q27 21 47 24Q27 27 24 47Q21 27 1 24Q21 21 24 1Z"
-                  fill="#ffca35"
-                  stroke="#fff8c9"
-                  strokeWidth="2"
-                />
-                <path
-                  fill="white"
-                  d="M24 13 27 21 35 24 27 27 24 35 21 27 13 24 21 21Z"
-                />
-              </svg>
+              <img src="/reference/assets/ui/xp.webp" alt="" width="32" />
             </button>
           )}
           {award && (
             <div className="award" role="status">
+              <video
+                autoPlay
+                muted
+                playsInline
+                src="/reference/assets/videos/star_animation_720.mp4"
+                aria-hidden
+              />
               {found.length === 6 ? "All six stars · 600 XP" : "+100 XP"}
             </div>
           )}
@@ -310,23 +367,32 @@ function App() {
             >
               <div className="legend">
                 <div className="micro">Selected work　/　{number(i)}</div>
-                <h2>{p.name}</h2>
+                <h2>
+                  {p.name.split(" ")[0]}{" "}
+                  <em>{p.name.slice(p.name.indexOf(" ") + 1)}</em>
+                </h2>
                 <p>{p.category}</p>
                 <button className="micro study" onClick={() => open(i)}>
                   View case study <span>↗</span>
                 </button>
               </div>
-              <button
-                className="hotspot"
-                aria-label={"Inspect " + p.name}
-                onClick={() => open(i)}
-              />
+              <FlightButton
+                duration={i === 0 ? 3000 : 1500}
+                inspect={() => open(i)}
+                onTravel={() => jump(i + 2)}
+              >
+                <span className="sr-only">Inspect {p.name}</span>
+                <span aria-hidden className="hold-ring" />
+              </FlightButton>
             </section>
           ))}
           <section className="screen studio right">
             <div className="legend">
               <p className="micro">Studio　/　Capabilities</p>
-              <h2>{studio.founder}</h2>
+              <h2>
+                {studio.founder.split(" ")[0]}{" "}
+                <em>{studio.founder.split(" ")[1]}</em>
+              </h2>
               <p>{studio.role}</p>
               <button className="cap" onClick={() => open(-3)}>
                 Explore studio & capabilities <span>↗</span>
@@ -336,7 +402,79 @@ function App() {
               </button>
             </div>
           </section>
+          <div aria-hidden className="sky-title">
+            <span>{studio.name}</span>
+            <span>
+              Selected <em>work</em>
+            </span>
+          </div>
           <footer className="screen finale">
+            <button
+              aria-label="Pan city map. Drag to move or click to recenter"
+              className="stick"
+              data-lenis-prevent
+              onPointerDown={(e) =>
+                e.currentTarget.setPointerCapture(e.pointerId)
+              }
+              onPointerMove={(e) => {
+                const el = e.currentTarget;
+                if (!el.hasPointerCapture(e.pointerId)) return;
+                const b = el.getBoundingClientRect(),
+                  x = e.clientX - b.left - b.width / 2,
+                  y = e.clientY - b.top - b.height / 2;
+                const k = Math.max(22, Math.hypot(x, y));
+                el.style.setProperty("--x", (x / k) * 22 + "px");
+                el.style.setProperty("--y", (y / k) * 22 + "px");
+                window.dispatchEvent(
+                  new CustomEvent("citystick", { detail: [x / k, -y / k] }),
+                );
+              }}
+              onLostPointerCapture={(e) => {
+                e.currentTarget.style.removeProperty("--x");
+                e.currentTarget.style.removeProperty("--y");
+                window.dispatchEvent(
+                  new CustomEvent("citystick", { detail: [0, 0] }),
+                );
+              }}
+              onClick={(e) => {
+                const b = e.currentTarget.getBoundingClientRect();
+                if (
+                  !e.detail ||
+                  Math.hypot(
+                    e.clientX - b.left - b.width / 2,
+                    e.clientY - b.top - b.height / 2,
+                  ) < 7
+                )
+                  window.dispatchEvent(new Event("cityreset"));
+              }}
+            />
+            <div className="city-pins">
+              {projects.map((project, i) => (
+                <button
+                  key={project.slug}
+                  className="map-point"
+                  aria-label={"Explore " + project.name}
+                  onClick={() => open(i)}
+                >
+                  <span>{project.name}</span>
+                </button>
+              ))}
+            </div>
+            <div className="city-tools">
+              {[1, -1].map((dir) => (
+                <button
+                  key={dir}
+                  aria-label={dir > 0 ? "Zoom in" : "Zoom out"}
+                  onClick={() =>
+                    window.dispatchEvent(
+                      new CustomEvent("cityzoom", { detail: dir * 0.28 }),
+                    )
+                  }
+                >
+                  {dir > 0 ? "+" : "−"}
+                </button>
+              ))}
+            </div>
             <p className="micro">Contact</p>
             <h2>
               Let’s <em>talk.</em>
@@ -573,3 +711,4 @@ createRoot(document.getElementById("root")!).render(<App />);
 import "./journey.css";
 import "./experience.css";
 import "./depth.css";
+import "./scenes.css";
