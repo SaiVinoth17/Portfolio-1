@@ -59,7 +59,11 @@ const chapters = [
   { start: 1318, end: 1368, duration: 0, hold: false },
 ];
 const total = 1368;
-export function direct(update: (i: number) => void, modal: () => boolean) {
+export function direct(
+  update: (i: number) => void,
+  modal: () => boolean,
+  onCityStage?: (visible: boolean) => void,
+) {
   let chapter = 0,
     crossing = false,
     prompt = false,
@@ -250,6 +254,7 @@ export function direct(update: (i: number) => void, modal: () => boolean) {
   gsap.ticker.add(tick);
   lenis.on("scroll", ScrollTrigger.update);
   let prev = -1;
+  let prevCity = false;
   const render = () => {
     const { start, end, hold } = chapters[chapter];
     const unit = crossing ? current : gsap.utils.clamp(start, end, units());
@@ -283,10 +288,16 @@ export function direct(update: (i: number) => void, modal: () => boolean) {
       p >= position(start / total) &&
       travel.limit >= position(end / total) &&
       fraction > (prompt ? 0.9 : 0.95);
+    const inCity = chapter === 5 && p > 4.84;
+    if (inCity !== prevCity) {
+      prevCity = inCity;
+      document.documentElement.classList.toggle("city-stage", inCity);
+      onCityStage?.(inCity);
+    }
     screens.forEach((el, index) => {
       const show =
         index === 4
-          ? chapter === 5 && p > 4.84
+          ? inCity
           : prompt && index + 1 === chapter;
       el.style.visibility = show ? "visible" : "hidden";
     });
@@ -325,6 +336,7 @@ export function direct(update: (i: number) => void, modal: () => boolean) {
       window.removeEventListener("sceneready", resume);
       travel.requested = travel.limit = 0;
       document.documentElement.classList.remove("entered");
+      document.documentElement.classList.remove("city-stage");
       trigger.kill();
       gsap.ticker.remove(tick);
       lenis.destroy();

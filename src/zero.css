@@ -88,18 +88,42 @@ button {
   text-shadow: 0 1px 6px #3336;
   padding: 22px;
 }
-header,
-.join {
+header {
   position: fixed;
   transition:
     opacity 0.45s,
     translate 0.45s;
   z-index: 3;
 }
-html:not(.entered) :is(header, .join, .spark) {
+.join {
+  position: fixed;
+  transition:
+    opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+    translate 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0.45s;
+  z-index: 3;
+}
+html:not(.entered) :is(header, .spark) {
   opacity: 0;
   pointer-events: none;
   visibility: hidden;
+}
+html:not(.city-stage) .join {
+  opacity: 0;
+  translate: -50% 24px;
+  pointer-events: none;
+  visibility: hidden;
+}
+html.city-stage .join {
+  opacity: 1;
+  translate: -50% 0;
+  pointer-events: auto;
+  visibility: visible;
+}
+@media (prefers-reduced-motion: reduce) {
+  .join {
+    transition: none;
+  }
 }
 header {
   top: 18px;

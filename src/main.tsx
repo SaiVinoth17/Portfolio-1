@@ -74,6 +74,7 @@ function App() {
   const [panel, open] = useState(-2);
   const [ready, setReady] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [cityVisible, setCityVisible] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
   const [aiMounted, setAiMounted] = useState(false);
   const [found, find] = useState<number[]>([]);
@@ -117,6 +118,17 @@ function App() {
     const controls = direct(
       setActive,
       () => !!dialog.current?.open || aiOpenRef.current,
+      (visible) => {
+        setCityVisible(visible);
+        if (!visible) {
+          setMenu(false);
+          setAiOpen(false);
+          const focused = document.activeElement;
+          if (focused instanceof HTMLElement && focused.closest(".join")) {
+            focused.blur();
+          }
+        }
+      },
     );
     scroll.current = controls;
     return () => {
@@ -335,7 +347,11 @@ function App() {
           ✦
         </button>
       )}
-      <aside className="join">
+      <aside
+        className="join"
+        aria-hidden={!cityVisible}
+        inert={!cityVisible}
+      >
         <div className="announcement">
           Aevion Studio{" "}
           <button
