@@ -1,4 +1,4 @@
-  precision mediump float;
+  precision highp float;
   varying float vAlpha;
   varying float vSeed;
   void main() {

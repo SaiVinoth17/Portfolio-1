@@ -1,4 +1,4 @@
-import { frameBudget } from "./stream";
+import { detectQualityPreset, frameBudget } from "./stream";
 import * as T from "three";
 import { useEffect, useRef } from "react";
 import { production, quad } from "./reference";
@@ -16,23 +16,49 @@ const cuts = [
   [0, 1],
 ];
 function build(el: HTMLDivElement, fail: () => void) {
-  const gl = new T.WebGLRenderer({ powerPreference: "high-performance" });
+  const gl = new T.WebGLRenderer({
+    antialias: true,
+    powerPreference: "high-performance",
+  });
+  const { preset, gpuName } = detectQualityPreset(gl);
+  const maxAnisotropy = Math.min(
+    gl.capabilities.getMaxAnisotropy(),
+    preset.maxAnisotropy,
+  );
+  const rawGl = gl.getContext();
+  const maxSamples = gl.capabilities.isWebGL2
+    ? (rawGl as WebGL2RenderingContext).getParameter(
+        (rawGl as WebGL2RenderingContext).MAX_SAMPLES,
+      ) || 0
+    : 0;
+  const msaaSamples = Math.min(preset.msaaSamples, maxSamples);
   el.append(gl.domElement);
-  const reel = production(gl);
+  const reel = production(gl, maxAnisotropy, msaaSamples);
   const post = new T.Scene(),
     cam = new T.Camera();
-  const type =
-    gl.extensions.has("EXT_color_buffer_float") &&
-    !matchMedia("(pointer:coarse)").matches
-      ? T.HalfFloatType
-      : T.UnsignedByteType;
+  const supportsFloatRT =
+    gl.extensions.has("EXT_color_buffer_float") ||
+    gl.extensions.has("EXT_color_buffer_half_float");
+  const type = supportsFloatRT ? T.HalfFloatType : T.UnsignedByteType;
   const targets = [0, 1, 2].map(
     (index) =>
-      new T.WebGLRenderTarget(1, 1, { type, depthBuffer: index !== 2 }),
+      new T.WebGLRenderTarget(1, 1, {
+        type,
+        depthBuffer: index !== 2,
+        samples: index === 2 ? 0 : msaaSamples,
+        minFilter: T.LinearFilter,
+        magFilter: T.LinearFilter,
+      }),
   );
   const pyramid = Array.from(
-    { length: matchMedia("(pointer:coarse)").matches ? 2 : 3 },
-    () => new T.WebGLRenderTarget(1, 1, { depthBuffer: false, type }),
+    { length: preset.blurLevels },
+    () =>
+      new T.WebGLRenderTarget(1, 1, {
+        depthBuffer: false,
+        type,
+        minFilter: T.LinearFilter,
+        magFilter: T.LinearFilter,
+      }),
   );
   const filter = (fragmentShader: string) => {
     const scene = new T.Scene();
@@ -89,14 +115,14 @@ function build(el: HTMLDivElement, fail: () => void) {
     disposed = false,
     started = false,
     playing = false;
-  const quality = frameBudget(resize);
+  const quality = frameBudget(preset, resize);
   function resize() {
-    const w = el.clientWidth,
-      h = el.clientHeight;
-    gl.setPixelRatio(
-      Math.min(devicePixelRatio, 1.65, Math.sqrt(1660000 / (w * h))) *
-        quality.scale,
-    );
+    const w = Math.max(1, el.clientWidth),
+      h = Math.max(1, el.clientHeight);
+    const budgetDpr = Math.sqrt(preset.maxPixels / (w * h));
+    const targetDpr =
+      Math.min(devicePixelRatio || 1, preset.maxDpr, budgetDpr) * quality.scale;
+    gl.setPixelRatio(Math.max(0.75, targetDpr));
     gl.setSize(w, h);
     u.aspect.value = w / h;
     pyramid.forEach((t, i) =>
@@ -108,6 +134,20 @@ function build(el: HTMLDivElement, fail: () => void) {
     targets.forEach((t) =>
       t.setSize(gl.domElement.width, gl.domElement.height),
     );
+    (window as unknown as Record<string, unknown>).__AEVION_QUALITY__ = {
+      preset: preset.name,
+      tier: quality.tier,
+      scale: quality.scale,
+      gpu: gpuName,
+      devicePixelRatio: window.devicePixelRatio || 1,
+      effectiveDpr: +gl.getPixelRatio().toFixed(3),
+      css: `${w}x${h}`,
+      buffer: `${gl.domElement.width}x${gl.domElement.height}`,
+      msaaSamples,
+      anisotropy: maxAnisotropy,
+      renderTargetType: type === T.HalfFloatType ? "HalfFloat" : "UnsignedByte",
+      blurLevels: quality.blur,
+    };
   }
   const observer = new ResizeObserver(resize);
   observer.observe(el);
@@ -228,12 +268,13 @@ function build(el: HTMLDivElement, fail: () => void) {
     u.fromScene.value = primary.texture;
     u.rays.value = p > 0.45 && p < 1.63 ? reel.gardenU.uAtlas.value : null;
     if (quality.blur && p > 0.49 && p < 3.18) {
-      pyramid.forEach(
-        (dst, j) =>
-          j <= quality.blur && shrink.run(j ? pyramid[j - 1] : primary, dst),
-      );
-      for (let j = Math.min(quality.blur, pyramid.length - 1); j > 0; j--)
+      const activeLevels = Math.min(quality.blur, pyramid.length);
+      for (let j = 0; j < activeLevels; j++) {
+        shrink.run(j ? pyramid[j - 1] : primary, pyramid[j]);
+      }
+      for (let j = activeLevels - 1; j > 0; j--) {
         expand.run(pyramid[j], pyramid[j - 1]);
+      }
       u.blurred.value = pyramid[0].texture;
     } else u.blurred.value = primary.texture;
     u.toScene.value = targets[1].texture;

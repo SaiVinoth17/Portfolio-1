@@ -1,4 +1,4 @@
-precision mediump float;
+precision highp float;
   uniform sampler2D uAtlas;
   uniform float uOpacity;
   varying vec2 vUv;

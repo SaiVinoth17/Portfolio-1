@@ -45,9 +45,21 @@ const angles = [
 const scale = [1.65, 1.4, 1.9, 1.5, 1.25, 1.75, 1.35, 1.2, 1.1];
 const quat = (v: number[]) =>
   new T.Quaternion().setFromEuler(new T.Euler(v[0], v[1], v[2]));
-export function refraction() {
-  const raw = new T.WebGLRenderTarget(1, 1),
-    mask = raw.clone();
+export function refraction(
+  targetType: T.TextureDataType = T.HalfFloatType,
+  msaaSamples = 0,
+) {
+  const raw = new T.WebGLRenderTarget(1, 1, {
+      type: targetType,
+      samples: msaaSamples,
+      minFilter: T.LinearFilter,
+      magFilter: T.LinearFilter,
+    }),
+    mask = new T.WebGLRenderTarget(1, 1, {
+      type: T.UnsignedByteType,
+      minFilter: T.LinearFilter,
+      magFilter: T.LinearFilter,
+    });
   const camera = new T.PerspectiveCamera(30, 1, 0.01, 10);
   const foreground = new T.Scene(),
     background = new T.Scene(),

@@ -1,4 +1,4 @@
-precision mediump float;
+precision highp float;
   varying vec3 vViewNormal;
   varying vec2 vUv;
   void main() {

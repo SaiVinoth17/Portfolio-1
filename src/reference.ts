@@ -61,7 +61,11 @@ export function quad(scene: T.Scene, mat: T.ShaderMaterial) {
   scene.add(mesh);
   return mat.uniforms;
 }
-export function production(gl: T.WebGLRenderer) {
+export function production(
+  gl: T.WebGLRenderer,
+  anisotropy = gl.capabilities.getMaxAnisotropy(),
+  msaaSamples = 0,
+) {
   const draco = new DRACOLoader()
     .setDecoderPath({
       js: "/reference/vendor/draco/draco_wasm_wrapper.js",
@@ -116,6 +120,7 @@ export function production(gl: T.WebGLRenderer) {
           return;
         }
         textures.add(map);
+        map.anisotropy = anisotropy;
         // The aerial view can already be drawing when the city finishes decoding.
         // Publish that sampler only after its scheduled transfer has completed.
         if (index === 5) {
@@ -459,7 +464,12 @@ export function production(gl: T.WebGLRenderer) {
     }),
   );
 
-  const refractionPass = refraction();
+  const rtType =
+    gl.extensions.has("EXT_color_buffer_float") ||
+    gl.extensions.has("EXT_color_buffer_half_float")
+      ? T.HalfFloatType
+      : T.UnsignedByteType;
+  const refractionPass = refraction(rtType, msaaSamples);
   model(2, "models/glass_shards", refractionPass.material, (root) =>
     updates[2].push(refractionPass.bind(root)),
   );
@@ -601,8 +611,10 @@ export function production(gl: T.WebGLRenderer) {
   pen.fillText("Explore My Work    Explore My Work", 512, 49, 1010);
   const banner = new T.CanvasTexture(band);
   banner.wrapS = T.RepeatWrapping;
+  banner.anisotropy = anisotropy;
   textures.add(banner);
   const signs = citySigns();
+  signs.anisotropy = anisotropy;
   textures.add(signs);
   const plaza = `
     uniform sampler2D banner, signs;

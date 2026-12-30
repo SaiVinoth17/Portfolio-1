@@ -1,4 +1,4 @@
-  precision mediump float;
+  precision highp float;
   varying float vAlpha;
   void main() {
     float d = length(gl_PointCoord - 0.5);

@@ -64,6 +64,9 @@ void main(){
  color*=1.-(.12+.49*crimson)*dot(q,q)*(1.-flash);
  color*=1.-vec3(.04,.24,.22)*crimson;
  color+=vec3(.038,.006,.003)*crimson*exp(-9.*d*d);
- color+=(hash(gl_FragCoord.xy+floor(tick*18.))-.5)*(.083+.10*crimson);
- gl_FragColor=vec4(color,1.);
+ // Subtle luminance-aware 35mm cinema grain — preserves fine texture, silhouettes, and readability.
+ float luma=dot(color,vec3(.2126,.7152,.0722));
+ float grainMask=1.-smoothstep(.65,1.,luma)*.6;
+ color+=(hash(gl_FragCoord.xy+floor(tick*24.))-.5)*(.018+.016*crimson)*grainMask;
+ gl_FragColor=vec4(clamp(color,0.,1.),1.);
 }
