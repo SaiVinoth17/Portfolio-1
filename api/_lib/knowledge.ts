@@ -43,17 +43,9 @@ export interface KnowledgeChunk {
   content: string;
 }
 
-export const STUDIO_CONTACT = {
-  founder: "Sai Vinoth",
-  studio: "Aevion Studio",
-  phoneDisplay: "+91 7604904217",
-  phoneHref: "tel:+917604904217",
-  whatsappHref: "https://wa.me/917604904217",
-  email: "saivinothdeveloper@gmail.com",
-  emailHref: "mailto:saivinothdeveloper@gmail.com",
-  website: "https://www.aevionstudio.in/",
-  github: "https://github.com/SaiVinoth17",
-} as const;
+import { CONTACT } from "./contact.js";
+
+export const STUDIO_CONTACT = CONTACT;
 
 export const SCENE_CATALOG: Record<
   number,
@@ -497,4 +489,4 @@ export const KNOWLEDGE_CHUNKS: KnowledgeChunk[] = [
 ];
 
 export const PROJECTS_SUMMARY_COMPACT =
-  "Shipped/Live: Aevion Studio, House of Petalss, ParkAndWash, Nilgiris Explorers, MistWings Holidays, ASTRA DEFENSE (open source), LeadForge OS (open source). Map-featured (details on request): TREE CAFEE, Aevion Terrarium. Upcoming Aevion Labs concepts: OOTY OS, AEVION NEXUS, ASTRA ORBIT, AEVION GENESIS, PROJECT UNKNOWN (classified).";
+  "Scenes: 0 Opening Frost Gate | 1 Garden & Sculpted Hands | 2 Glass & Refraction | 3 Tunnel & Vault | 4 Aerial Approach | 5 AEVION WORLD City Map.\nShipped/Live: Aevion Studio, House of Petalss, ParkAndWash, Nilgiris Explorers, MistWings Holidays, ASTRA DEFENSE (open source), LeadForge OS (open source). Map-featured (details on request): TREE CAFEE, Aevion Terrarium. Upcoming Aevion Labs concepts: OOTY OS, AEVION NEXUS, ASTRA ORBIT, AEVION GENESIS, PROJECT UNKNOWN (classified).";

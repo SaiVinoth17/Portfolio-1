@@ -455,7 +455,7 @@ export default function AevionAI({
               </div>
             ) : (
               <p>
-                {m.content}
+                {m.content.replace(/\*\*/g, "")}
                 {m.streaming && <span className="aevion-ai__caret" aria-hidden="true" />}
               </p>
             )}

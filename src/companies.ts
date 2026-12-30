@@ -9,18 +9,9 @@ export type Project = {
   source?: string;
 };
 
-export const CONTACT = {
-  founder: "Sai Vinoth",
-  studio: "Aevion Studio",
-  phoneDisplay: "+91 7604904217",
-  phoneHref: "tel:+917604904217",
-  whatsappHref: "https://wa.me/917604904217",
-  email: "saivinothdeveloper@gmail.com",
-  emailHref: "mailto:saivinothdeveloper@gmail.com",
-  website: "https://www.aevionstudio.in/",
-  github: "https://github.com/SaiVinoth17",
-} as const;
+import { CONTACT } from "../api/_lib/contact";
 
+export { CONTACT };
 export const contact = CONTACT.emailHref;
 
 export const projects: Project[] = [

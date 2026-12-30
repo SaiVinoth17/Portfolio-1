@@ -344,10 +344,69 @@ function sseFrame(event: string, data: unknown): string {
   return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
 }
 
+const MAX_BODY_BYTES = 16_384;
+const BURST_WINDOW_MS = 60_000;
+const BURST_MAX_REQUESTS = 24;
+const burstBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function checkBurstLimit(clientKey: string): { allowed: boolean; retryAfterSec: number } {
+  const now = Date.now();
+  const entry = burstBuckets.get(clientKey);
+  if (!entry || now >= entry.resetAt) {
+    // Bound map size in long-lived warm Fluid Compute instances.
+    if (burstBuckets.size > 2000) {
+      for (const [k, v] of burstBuckets) {
+        if (now >= v.resetAt) burstBuckets.delete(k);
+      }
+    }
+    burstBuckets.set(clientKey, { count: 1, resetAt: now + BURST_WINDOW_MS });
+    return { allowed: true, retryAfterSec: 0 };
+  }
+  entry.count += 1;
+  if (entry.count > BURST_MAX_REQUESTS) {
+    return {
+      allowed: false,
+      retryAfterSec: Math.max(1, Math.ceil((entry.resetAt - now) / 1000)),
+    };
+  }
+  return { allowed: true, retryAfterSec: 0 };
+}
+
+function getClientKey(request: Request): string {
+  const fwd = request.headers.get("x-forwarded-for");
+  if (fwd) return fwd.split(",")[0].trim().slice(0, 64);
+  return request.headers.get("x-real-ip")?.slice(0, 64) || "unknown";
+}
+
 export async function POST(request: Request): Promise<Response> {
   const origin = request.headers.get("origin");
   if (!isAllowedOrigin(origin)) {
     return Response.json({ error: "Origin not allowed." }, { status: 403 });
+  }
+
+  const contentLength = Number(request.headers.get("content-length") || "0");
+  if (contentLength > MAX_BODY_BYTES) {
+    return Response.json(
+      { error: "Message payload is too large. Please keep your message shorter." },
+      { status: 413, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
+  const rate = checkBurstLimit(getClientKey(request));
+  if (!rate.allowed) {
+    return Response.json(
+      {
+        error: `Too many requests — please wait ${rate.retryAfterSec}s or reach ${STUDIO_CONTACT.founder} directly below.`,
+        showContactActions: true,
+      },
+      {
+        status: 429,
+        headers: {
+          "Cache-Control": "no-store",
+          "Retry-After": String(rate.retryAfterSec),
+        },
+      },
+    );
   }
 
   const apiKey = process.env.NVIDIA_API_KEY?.trim();
@@ -435,8 +494,12 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 
+  const recentContext =
+    messages.length > 1
+      ? `${messages.slice(-3, -1).map((m) => m.content).join(" ")} ${lastUser.content}`
+      : lastUser.content;
   const retrieval = retrieveContext({
-    query: lastUser.content,
+    query: recentContext,
     sceneIndex,
     projectIndex,
     intent: decision.intent,
@@ -495,8 +558,9 @@ export async function POST(request: Request): Promise<Response> {
           model: chatModel,
           messages: [{ role: "system", content: systemMessage }, ...messages],
           max_tokens: 420,
-          temperature: 0.4,
+          temperature: 0.35,
           top_p: 0.9,
+          frequency_penalty: 0.35,
           chat_template_kwargs: { enable_thinking: false },
         }),
         signal: AbortSignal.timeout(25000),
@@ -504,6 +568,15 @@ export async function POST(request: Request): Promise<Response> {
       if (!upstream.ok) {
         const errText = await upstream.text();
         console.error("[api/chat] NVIDIA chat error:", upstream.status, errText.slice(0, 300));
+        if (upstream.status === 429) {
+          return Response.json(
+            {
+              error: `Aevion AI is experiencing high demand. Please retry shortly or reach ${STUDIO_CONTACT.founder} directly below.`,
+              showContactActions: true,
+            },
+            { status: 429, headers: { "Cache-Control": "no-store", "Retry-After": "30" } },
+          );
+        }
         return Response.json(
           { error: "Unable to reach Aevion AI right now. Please try again shortly." },
           { status: 502, headers: { "Cache-Control": "no-store" } },
@@ -511,6 +584,7 @@ export async function POST(request: Request): Promise<Response> {
       }
       const data = (await upstream.json()) as {
         choices?: Array<{ message?: { content?: string | null } }>;
+        usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
         model?: string;
       };
       const reply = stripReasoning(data.choices?.[0]?.message?.content ?? "");
@@ -522,7 +596,7 @@ export async function POST(request: Request): Promise<Response> {
         );
       }
       return Response.json(
-        { ...metaPayload, model: data.model || chatModel, reply },
+        { ...metaPayload, model: data.model || chatModel, usage: data.usage ?? null, reply },
         { headers: { "Cache-Control": "no-store" } },
       );
     } catch (err) {
@@ -546,8 +620,9 @@ export async function POST(request: Request): Promise<Response> {
         model: chatModel,
         messages: [{ role: "system", content: systemMessage }, ...messages],
         max_tokens: 420,
-        temperature: 0.4,
+        temperature: 0.35,
         top_p: 0.9,
+        frequency_penalty: 0.35,
         stream: true,
         chat_template_kwargs: { enable_thinking: false },
       }),
@@ -557,6 +632,15 @@ export async function POST(request: Request): Promise<Response> {
     if (!upstream.ok || !upstream.body) {
       const errText = await upstream.text();
       console.error("[api/chat] NVIDIA stream error:", upstream.status, errText.slice(0, 300));
+      if (upstream.status === 429) {
+        return Response.json(
+          {
+            error: `Aevion AI is experiencing high demand. Please retry shortly or reach ${STUDIO_CONTACT.founder} directly below.`,
+            showContactActions: true,
+          },
+          { status: 429, headers: { "Cache-Control": "no-store", "Retry-After": "30" } },
+        );
+      }
       return Response.json(
         { error: "Unable to reach Aevion AI right now. Please try again shortly." },
         { status: 502, headers: { "Cache-Control": "no-store" } },
