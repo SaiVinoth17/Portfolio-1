@@ -1,3 +1,8 @@
+import { buildings } from "./companies";
+import { citySigns } from "./citySigns";
+import { coinOrbit } from "./coinOrbit";
+import { lettering } from "./lettering";
+import { uploadQueue } from "./stream";
 import { banknotes } from "./banknotes";
 import { skyTime, makeClouds } from "./clouds";
 import { refraction } from "./refraction";
@@ -76,20 +81,52 @@ export function production(gl: T.WebGLRenderer) {
   const cameras = scenes.map(() => new T.PerspectiveCamera(41, 1, 0.001, 200));
   const updates: ((p: number, t: number, mouse: T.Vector2) => void)[][] =
     scenes.map(() => []);
-  const pending: Promise<unknown>[] = [];
+  const uploads = uploadQueue(gl);
+  const jobs = scenes.map(() => [] as (() => Promise<unknown>)[]);
+  const loading: Promise<void>[] = [];
+  const loaded = new Set<number>();
+
   let closed = false;
-  function texture(path: string, apply: (map: T.Texture) => void) {
-    const promise = (path.endsWith("ktx2") ? ktx : new T.TextureLoader())
-      .loadAsync(base + path)
-      .then((map) => {
+  async function decode(path: string): Promise<T.Texture> {
+    const url = base + path;
+    if (path.endsWith(".ktx2")) return ktx.loadAsync(url);
+    if (typeof createImageBitmap !== "function")
+      return new T.TextureLoader().loadAsync(url);
+    const response = await fetch(url);
+    if (!response.ok) throw Error("Failed to load " + path);
+    const bitmap = await createImageBitmap(await response.blob(), {
+      imageOrientation: path.endsWith("paper-light.png") ? "none" : "flipY",
+      premultiplyAlpha: "none",
+      colorSpaceConversion: "none",
+    });
+    const texture = new T.Texture(bitmap);
+    texture.addEventListener("dispose", () => bitmap.close());
+    texture.needsUpdate = true;
+    return texture;
+  }
+  function texture(
+    index: number,
+    path: string,
+    apply: (map: T.Texture) => void,
+  ) {
+    jobs[index].push(() =>
+      decode(path).then((map) => {
         if (closed) {
           map.dispose();
           return;
         }
         textures.add(map);
+        // The aerial view can already be drawing when the city finishes decoding.
+        // Publish that sampler only after its scheduled transfer has completed.
+        if (index === 5) {
+          return uploads.add(map).then(() => {
+            if (!closed) apply(map);
+          });
+        }
         apply(map);
-      });
-    pending.push(promise);
+        return uploads.add(map);
+      }),
+    );
   }
   function model(
     index: number,
@@ -97,7 +134,7 @@ export function production(gl: T.WebGLRenderer) {
     material: T.Material | null,
     setup: (group: T.Group, scrub: (v: number) => void) => void,
   ) {
-    pending.push(
+    jobs[index].push(() =>
       loader.loadAsync(base + file + ".glb").then((gltf) => {
         const root = gltf.scene;
         root.traverse((o) => {
@@ -163,9 +200,13 @@ export function production(gl: T.WebGLRenderer) {
       ),
     }),
   );
-  texture("atlases/garden-godrays.ktx2", (map) => (gardenU.uAtlas.value = map));
+  texture(
+    1,
+    "atlases/garden-godrays.ktx2",
+    (map) => (gardenU.uAtlas.value = map),
+  );
   const mint = new T.MeshMatcapMaterial({ side: T.DoubleSide });
-  texture("textures/matcap-hand.webp", (map) => {
+  texture(0, "textures/matcap-hand.webp", (map) => {
     map.colorSpace = T.SRGBColorSpace;
     mint.matcap = map;
     mint.needsUpdate = true;
@@ -199,7 +240,7 @@ export function production(gl: T.WebGLRenderer) {
     return m;
   }
   const skins = [skin(), skin()];
-  texture("atlases/human_hands.ktx2", (map) => {
+  texture(1, "atlases/human_hands.ktx2", (map) => {
     for (const m of skins)
       for (const name of ["uTextureA", "uTextureB", "uAlphaMap"])
         m.uniforms[name].value = map;
@@ -343,8 +384,13 @@ export function production(gl: T.WebGLRenderer) {
       uTrailWhite: 0,
     }),
   );
-  texture("textures/frost.webp", (map) => (frostU.uFrostTexture.value = map));
   texture(
+    0,
+    "textures/frost.webp",
+    (map) => (frostU.uFrostTexture.value = map),
+  );
+  texture(
+    0,
     "textures/frost_normal.webp",
     (map) => (frostU.uIceNormalTxt.value = map),
   );
@@ -376,7 +422,10 @@ export function production(gl: T.WebGLRenderer) {
   );
   const video = document.createElement("video");
   video.muted = video.loop = video.playsInline = true;
-  video.src = base + "videos/stage2_background_video-desktop.mp4";
+  jobs[2].push(async () => {
+    video.src = base + "videos/stage2_background_video-desktop.mp4";
+    video.load();
+  });
   const film = new T.VideoTexture(video);
   textures.add(film);
   const red = quad(
@@ -384,11 +433,11 @@ export function production(gl: T.WebGLRenderer) {
     shader(
       `varying vec2 vUv;uniform sampler2D film,velvet;uniform float progress;
  void main(){vec2 uv=vUv-.5;vec3 c=mix(texture2D(film,vUv).rgb,texture2D(velvet,vUv).rgb,progress);
- gl_FragColor=vec4(pow(c,vec3(2.2))+.14*vec3(1.,.035,.012)*exp(-3.*length(uv)),1.);}`,
+ gl_FragColor=vec4(pow(c,vec3(2.2))+.066*vec3(1.,.025,.009)*exp(-4.*length(uv)),1.);}`,
       { film, velvet: null, progress: 0 },
     ),
   );
-  texture("textures/stage2_background2.webp", (m) => (red.velvet.value = m));
+  texture(2, "textures/stage2_background2.webp", (m) => (red.velvet.value = m));
   const glass = new T.MeshPhysicalMaterial({
     side: T.DoubleSide,
     transparent: true,
@@ -417,11 +466,11 @@ export function production(gl: T.WebGLRenderer) {
   let certificate: T.Texture;
   const bore = tunnelMaterial();
   const foil = bore.material;
-  texture("textures/matcap-certificate.webp", (map) => {
+  texture(3, "textures/matcap-certificate.webp", (map) => {
     map.colorSpace = T.SRGBColorSpace;
     certificate = map;
   });
-  model(3, "models/tunnel_new_new", foil, (root) => {
+  model(3, "models/tunnel-draco", foil, (root) => {
     const chain = new T.Group();
     scenes[3].add(chain);
     chain.add(root);
@@ -457,7 +506,9 @@ export function production(gl: T.WebGLRenderer) {
       c.position.set(
         pointer.x * 0.016,
         pointer.y * 0.016,
-        (t < 0.35 ? 0.19 + (1.81 * t) / 0.35 : 2 + 90 * cruise) -
+        (t < 0.35
+          ? 0.19 + (1.81 * (0.74 * t + (0.26 * t * t) / 0.35)) / 0.35
+          : 2 + 90 * cruise) -
           0.34 * hold * unit((t - 0.9) / 0.1) * (1 - smooth(gate, 0, 0.5)) +
           gate * 10,
       );
@@ -473,9 +524,9 @@ export function production(gl: T.WebGLRenderer) {
           smooth(t, 0.88, 0.95) *
           (1 - smooth(gate, 0, 0.35));
       chain.visible = exit.visible = t >= 0.85;
-      chain.rotation.z = gate * gate * 2.5;
+      chain.rotation.z = -0.91 + gate * gate * 2.5;
       light.position.set(0, 0, c.position.z + 1.4);
-      exit.position.set(0, 0, c.position.z + 7);
+      exit.position.set(0, 0, c.position.z + 5.6);
       const dt = Math.min(0.06, time - last);
       last = time;
       u.uPulseFreq.value = (1 + 0.3 * hold) / 10;
@@ -491,52 +542,103 @@ export function production(gl: T.WebGLRenderer) {
   const tunnel = quad(
     scenes[3],
     shader(
-      `varying vec2 vUv;uniform sampler2D mural;uniform float aspect,paper;
+      `varying vec2 vUv;uniform sampler2D mural,moneyHand;uniform float aspect,paper;
       void main(){
         vec2 q=(vUv-vec2(.5,1.))*vec2(aspect,1.);
         float r=min(1.,length(q));
         vec3 sky=mix(vec3(134,163,144),vec3(68,102,82),min(1.,r*2.));
         sky=mix(sky,vec3(34,52,42),max(0.,r*2.-1.));
         vec3 c=pow(texture2D(mural,vUv).rgb,vec3(2.2))*.3;
+        vec2 handUV=(vUv-.5)*vec2(aspect,1.)*(1.05-paper)+vec2(.5,.53-paper*.65);
+        vec4 hand=texture2D(moneyHand,clamp(handUV,0.,1.));
+        float edge=1.-smoothstep(.43,.5,max(abs(handUV.x-.5),abs(handUV.y-.5)));
+        c=mix(c,pow(hand.rgb,vec3(2.2)),edge*hand.a*smoothstep(.0,.063,paper)*(1.-smoothstep(.12,.23,paper)));
         c=mix(c,pow(sky/255.,vec3(2.2))*vec3(.026,.085,.047),smoothstep(.13,.35,paper));
         gl_FragColor=vec4(c*(1.-smoothstep(.55,.7,paper)),1.);
       }`,
-      { mural: null, aspect: 1, paper: 0 },
+      { mural: null, moneyHand: null, aspect: 1, paper: 0 },
     ),
   );
-  texture("textures/stage3_background1.webp", (m) => (tunnel.mural.value = m));
+  texture(
+    3,
+    "textures/stage3_background1.webp",
+    (m) => (tunnel.mural.value = m),
+  );
+  texture(3, "textures/stage3_money-hand.webp", (map) => {
+    tunnel.moneyHand.value = map;
+  });
   updates[3].push((p) => {
     tunnel.paper.value = paperTime(p);
     tunnel.aspect.value = cameras[3].aspect;
   });
 
-  texture("atlases/shards-petals-coins.ktx2", (map) =>
-    updates[1].push(flowerField(scenes[1], cameras[1], map)),
-  );
+  const titles = lettering();
+  texture(1, "atlases/texts.ktx2", (map) => {
+    map.colorSpace = T.NoColorSpace;
+    titles.atlas.value = map;
+  });
+  texture(1, "atlases/shards-petals-coins.ktx2", (map) => {
+    refractionPass.print.value = map;
+    updates[1].push(coinOrbit(scenes[1], cameras[1], map));
+    updates[1].push(flowerField(scenes[1], cameras[1], map));
+  });
   const paperMaps: T.Texture[] = [];
-  texture("atlases/leather-money-shreds.ktx2", (map) => {
+  texture(3, "atlases/leather-money-shreds.ktx2", (map) => {
     updates[3].push(banknotes(scenes[3], map, gl));
     paperMaps[0] = map;
   });
-  texture("atlases/board-certificates.ktx2", (map) => {
+  texture(3, "atlases/board-certificates.ktx2", (map) => {
     paperMaps[1] = map;
   });
+  // Wrap one shared text strip around the illuminated plaza in both cameras.
+  const band = document.createElement("canvas");
+  band.width = 1024;
+  band.height = 64;
+  const pen = band.getContext("2d")!;
+  pen.font = "bold 48px monospace";
+  pen.fillStyle = "white";
+  pen.textAlign = "center";
+  pen.fillText("Explore My Work    Explore My Work", 512, 49, 1010);
+  const banner = new T.CanvasTexture(band);
+  banner.wrapS = T.RepeatWrapping;
+  textures.add(banner);
+  const signs = citySigns();
+  textures.add(signs);
+  const plaza = `
+    uniform sampler2D banner, signs;
+    vec3 citySurface(sampler2D surface, vec2 uv) {
+      vec4 decal = texture2D(signs, uv);
+      return mix(texture2D(surface, uv).rgb, decal.rgb, decal.a);
+    }
+    uniform float clock;
+    vec3 illuminate(vec3 c, vec2 uv){
+      vec2 q=(uv-.5)*vec2(2.,1.);
+      float shaft = (1.-smoothstep(.10,.14,abs(q.x)))*smoothstep(-.025,.10,q.y)*(1.-smoothstep(.16,.32,q.y));
+      float column=.55+.18*sin(q.x*434.+clock)+.07*cos(q.x*781.-clock);
+      vec3 glow=vec3(.29,1.,.12)*(.73*exp(-123.*dot(q,q))+shaft*column*.22);
+      float x=q.x/.118;
+      float y=(q.y+.039*sqrt(max(0.,1.-x*x)))/.038+.5;
+      float ink=texture2D(banner,vec2(asin(clamp(x,-1.,1.))*.15915+clock*.043,y)).a;
+      ink*=(1.-smoothstep(.92,1.,abs(x)))*step(0.,y)*step(y,1.);
+      return mix(c*.76+glow,vec3(.005,.055,.012),ink*.87);
+    }`;
   const aerial = quad(
     scenes[4],
     shader(
       `
-   varying vec2 vUv;uniform sampler2D city;uniform float progress,aspect;
+   ${plaza} varying vec2 vUv;uniform sampler2D city;uniform float progress,aspect;
    void main(){
    vec2 uv=.5+(vUv-.5)*min(vec2(aspect*.5,2./aspect),1.)/(1.+1.52*smoothstep(0.,1.,progress));
-   vec3 c=texture2D(city,uv).rgb;
+   vec3 c=citySurface(city,uv);
    float d=length((vUv-.5)*vec2(aspect,1.));
-   c=c*(1.-.22*smoothstep(.25,.82,d))+vec3(.17,.94,.22)*exp(-40.*d*d);
-   gl_FragColor=vec4(mix(vec3(1.),c,smoothstep(.48,.82,progress)),1.);
+   c=illuminate(c*(1.-.22*smoothstep(.25,.82,d)),uv);
+   gl_FragColor=vec4(mix(vec3(1.),c,smoothstep(.43,.74,progress)),1.);
    }`,
-      { city: null, progress: 0, aspect: 1 },
+      { banner, signs, clock: 0, city: null, progress: 0, aspect: 1 },
     ),
   );
   texture(
+    4,
     "atlases/" + (innerWidth < 700 ? "clouds-mobile" : "clouds") + ".ktx2",
     (map) => updates[4].push(makeClouds(scenes[4], cameras[4], map)),
   );
@@ -551,31 +653,75 @@ export function production(gl: T.WebGLRenderer) {
   const city = quad(
     scenes[5],
     shader(
-      `varying vec2 vUv;uniform sampler2D city;uniform float aspect,zoom;uniform vec2 pan;
+      `${plaza} varying vec2 vUv;uniform sampler2D city;uniform float aspect,zoom;uniform vec2 pan;
  void main(){vec2 size=min(vec2(aspect/2.,2./aspect),1.)/zoom;
  vec2 uv=.5+(vUv-.5)*size+pan*(1.-size)*.5;
- vec3 c=texture2D(city,uv).rgb;
+ vec3 c=citySurface(city,uv);
  float d=length((uv-.5)*vec2(2.,1.))*zoom;
- gl_FragColor=vec4(c*(1.-.22*smoothstep(.25,.82,d))+vec3(.17,.94,.22)*exp(-40.*d*d)*(.52+.48*smoothstep(1.,2.,zoom)),1.);}`,
-      { city: null, aspect: 1, zoom: 1, pan: vec() },
+ gl_FragColor=vec4(illuminate(c*(1.-.22*smoothstep(.25,.82,d)),uv),1.);}`,
+      { banner, signs, clock: 0, city: null, aspect: 1, zoom: 1, pan: vec() },
     ),
   );
   texture(
+    5,
     "atlases/world.ktx2",
     (map) => (aerial.city.value = city.city.value = map),
   );
   scenes[4].background = new T.Color(0xffffff);
+  const occlusion = { value: null as T.Texture | null };
+  const irradiance = { value: null as T.Texture | null };
+  texture(4, "textures/paper-light.png", (map) => {
+    map.flipY = false;
+    map.generateMipmaps = false;
+    map.minFilter = T.LinearFilter;
+    irradiance.value = map;
+  });
   const paper = ["angelfish", "goldfish", "wolf", "seal"];
   for (const [j, name] of paper.entries()) {
-    const mat = new T.MeshStandardMaterial({
+    const mat = new T.ShaderMaterial({
       side: T.DoubleSide,
-      color: [0xff7856, 0xf5ad46, 0x286e67, 0xeccae8][j],
-      roughness: 0.73,
-    });
-    texture("origami/ao/" + name + ".webp", (map) => {
-      map.flipY = false;
-      mat.aoMap = map;
-      mat.needsUpdate = true;
+      uniforms: {
+        occlusion,
+        irradiance,
+        origin: {
+          value: vec(j % 2, Math.floor(j / 2))
+            .multiplyScalar(0.5)
+            .addScalar(4 / 1024),
+        },
+        pigment: {
+          value: new T.Color([0xff7856, 0xf5ad46, 0x286e67, 0xeccae8][j]),
+        },
+        key: { value: new T.Color(0xffe5c4) },
+      },
+      vertexShader: `
+        #include <common>
+        #include <skinning_pars_vertex>
+        varying vec3 direction;
+        varying vec2 surface;
+        void main(){
+          #include <beginnormal_vertex>
+          #include <skinbase_vertex>
+          #include <skinnormal_vertex>
+          #include <begin_vertex>
+          #include <skinning_vertex>
+          direction=mat3(modelMatrix)*objectNormal;
+          surface=uv;
+          #include <project_vertex>
+        }`,
+      fragmentShader: `
+        uniform vec3 pigment,key;
+        uniform vec2 origin;
+        uniform sampler2D occlusion,irradiance;
+        varying vec3 direction;
+        varying vec2 surface;
+        void main(){
+          vec3 n=normalize(direction)*(gl_FrontFacing?1.:-1.);
+          float facing=max(0.,dot(n,normalize(vec3(-3.,5.,2.))));
+          vec2 lightUV=(vec2(facing,n.y*.5+.5)*127.+.5)/128.;
+          vec4 light=texture2D(irradiance,lightUV);
+          float ao=texture2D(occlusion,origin+clamp(surface,0.,1.)*(504./1024.)).r;
+          gl_FragColor=vec4(mix(pigment*(light.rgb*ao+light.a*key),vec3(1.),.87),1.);
+        }`,
     });
     model(4, "origami/" + name, mat, (root, scrub) => {
       const size = new T.Box3().setFromObject(root).getSize(new T.Vector3());
@@ -594,7 +740,7 @@ export function production(gl: T.WebGLRenderer) {
           0.24 * Math.sin(t + j),
         );
         root.scale.setScalar(
-          (0.6 * smooth(p, 3.72, 3.97) * (1 - smooth(p, 4.08, 4.4))) /
+          (0.46 * smooth(p, 3.87, 3.99) * (1 - smooth(p, 4.08, 4.4))) /
             Math.max(size.x, size.y, size.z),
         );
         root.visible = p > 3.72 && p < 4.4;
@@ -602,19 +748,14 @@ export function production(gl: T.WebGLRenderer) {
       });
     });
   }
-  scenes[4].add(new T.HemisphereLight(0xffffff, 0xaccde2, 2.6));
-  const sun = new T.DirectionalLight(0xffe5c4, 2.1);
-  sun.position.set(-3, 5, 2);
-  scenes[4].add(sun);
+  texture(4, "atlases/folds.ktx2", (map) => {
+    occlusion.value = map;
+  });
   let last = 0;
-  const pins = Array.from(document.querySelectorAll<HTMLElement>(".map-point"));
-  const locations = [
-    [0.34, 0.62],
-    [0.62, 0.67],
-    [0.38, 0.32],
-    [0.65, 0.315],
-  ];
-  const mapState = { x: 0, y: 0, zoom: 1.02 };
+  const pins = Array.from(document.querySelectorAll<HTMLElement>(".city-pins > *"));
+  const locations = [...buildings.map(({ roof }) => roof), [1210, 185]]
+    .map(([x, y]) => [x / 1800, 1 - y / 900]);
+  const mapState = { x: 0, y: 0, zoom: 1.12 };
   const panTarget = vec();
   const clearTrail = () => {
     ink.clearRect(0, 0, 768, 512);
@@ -665,7 +806,14 @@ export function production(gl: T.WebGLRenderer) {
         trace.needsUpdate = true;
       }
     }
-    if (index === 1) gardenU.uViewportAspect.value = Math.min(2, aspect);
+    if (index === 1) {
+      const g = gardenTime(p);
+      gardenU.uViewportAspect.value = Math.min(2, aspect);
+      gardenU.uProgress.value = smooth(g, 0.34, 0.66);
+      gardenU.uGardenWhitewash.value =
+        0.07 + 0.72 * (1 - smooth(g, 0.44, 0.77));
+    }
+    if (index >= 4) (index === 4 ? aerial : city).clock.value = time;
     if (index === 5) {
       city.aspect.value = aspect;
       city.zoom.value =
@@ -673,7 +821,7 @@ export function production(gl: T.WebGLRenderer) {
           ? 2.52
           : T.MathUtils.lerp(
               city.zoom.value,
-              mapState.zoom + 1.52 * (1 - smooth(p, 4.8, 5)),
+              mapState.zoom + 1.4 * (1 - smooth(p, 4.8, 5)),
               0.12,
             );
       city.pan.value.lerp(panTarget.set(mapState.x, mapState.y), 0.15);
@@ -682,15 +830,17 @@ export function production(gl: T.WebGLRenderer) {
       pins.forEach((pin, j) => {
         const x =
           0.5 +
-          ((locations[j][0] - 0.5) * Math.min(1, aspect * 0.95) -
+          ((locations[j][0] - 0.5) -
             city.pan.value.x * (1 - w) * 0.5) /
             w;
         const y =
           0.5 - (locations[j][1] - 0.5 - city.pan.value.y * (1 - h) * 0.5) / h;
         pin.style.left = x * 100 + "%";
         pin.style.top = y * 100 + "%";
+        pin.style.setProperty("--shift", Math.max(0, 84 - x * innerWidth) -
+          Math.max(0, 84 - (1 - x) * innerWidth) + "px");
         pin.style.visibility =
-          x > 0.03 && x < 0.97 && y > 0.12 && y < 0.8 && p > 4.88
+          x > 0.03 && x < 0.97 && y * innerHeight > 52 && y < 0.8 && p > 4.88
             ? "visible"
             : "hidden";
       });
@@ -707,6 +857,32 @@ export function production(gl: T.WebGLRenderer) {
     gl.setRenderTarget(target);
     gl.render(scenes[index], c);
   }
+  function load(index: number) {
+    const work = Promise.all(jobs[index].map((start) => start())).then(
+      async () => {
+        if (closed) return;
+        if (index === 3)
+          updates[3].push(
+            paperField(scenes[3], paperMaps[0], certificate, true),
+            paperField(scenes[3], paperMaps[1], certificate, false),
+          );
+        if (index === 2) await refractionPass.warm(gl);
+        if (closed) return;
+        await gl.compileAsync(scenes[index], cameras[index]);
+        if (closed) return;
+        loaded.add(index);
+        // A fast scroll may finish decoding the destination before its dependencies.
+        const boundaries = [0, 1.34, 2.4, 3.34, 4.38, 5];
+        let lastReady = 0;
+        while (loaded.has(lastReady + 1)) lastReady++;
+        travel.limit = boundaries[lastReady];
+        window.dispatchEvent(new Event("sceneready"));
+      },
+    );
+    loading[index] = work;
+    return work;
+  }
+  const thresholds = [0, 0, 0.18, 1.05, 2.15, 3.05];
   let tracing = false;
   return {
     draw,
@@ -715,19 +891,26 @@ export function production(gl: T.WebGLRenderer) {
     mapState,
     video,
     gardenU,
-    ready: Promise.all(pending).then(() => {
-      if (closed) return;
-      updates[3].push(
-        paperField(scenes[3], paperMaps[0], certificate, true),
-        paperField(scenes[3], paperMaps[1], certificate, false),
-      );
-    }),
+    moneyHand: tunnel.moneyHand,
+    titles,
+    ready: load(0),
+    advance(position: number, onError: () => void) {
+      if (position > 3.4 || position < 0.9) refractionPass.release();
+      for (let stage = 1; stage < thresholds.length; stage++) {
+        if (position >= thresholds[stage] && !loading[stage])
+          load(stage).catch(() => {
+            if (!closed) onError();
+          });
+      }
+    },
     setTracing(value: boolean) {
       tracing = value;
       if (value) clearTrail();
     },
     dispose() {
       closed = true;
+      uploads.dispose();
+      titles.dispose();
       refractionPass.dispose();
       video.pause();
       video.removeAttribute("src");

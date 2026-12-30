@@ -14,5 +14,5 @@
     gl_PointSize = aSize * uPixelRatio * (1.0 / -mvPos.z);
     gl_Position = projectionMatrix * mvPos;
     float depth = -mvPos.z;
-    vAlpha = smoothstep(12.0, 4.0, depth) * smoothstep(0.3, 1.0, depth) * uOpacity;
+    vAlpha = (1. - smoothstep(4.,12.,depth)) * smoothstep(0.3, 1.0, depth) * uOpacity;
   }

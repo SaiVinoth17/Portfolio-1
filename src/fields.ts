@@ -31,7 +31,7 @@ export function flowerField(
   camera: T.PerspectiveCamera,
   atlas: T.Texture,
 ) {
-  const count = 450,
+  const count = 490,
     base = new T.PlaneGeometry(1, 1, 6, 3),
     pos = base.attributes.position;
   for (let i = 0; i < pos.count; i++)
@@ -64,7 +64,7 @@ export function flowerField(
     );
     phase.push(random() * Math.PI * 2);
     uv.push(...petals[Math.floor(random() * 12)]);
-    sizes.push(0.0084 + 0.0516 * random());
+    sizes.push(0.008 + 0.038 * random());
     rot.push(0.3 + 0.9 * random(), 0.3 + 0.9 * random());
   }
   for (const [name, values] of Object.entries({
@@ -108,14 +108,19 @@ export function flowerField(
   return (p: number, time: number) => {
     const dt = Math.min(0.06, time - last);
     last = time;
-    const entry = unit((gardenTime(p) - 0.25) / 0.6);
+    const entry = unit((gardenTime(p) - 0.23) / 0.58);
     obj.visible = entry > 0;
     obj.position
       .set(0, 0, -0.7)
       .applyQuaternion(camera.quaternion)
       .add(camera.position);
     u.uTime.value += dt;
-    u.uSwirlTime.value += dt * entry * entry * (3 - 2 * entry);
+    u.uSwirlTime.value +=
+      dt *
+      entry *
+      entry *
+      (3 - 2 * entry) *
+      (1 + 1.7 * T.MathUtils.smoothstep(p, 1.14, 1.4));
     u.uEntry.value = entry;
   };
 }
@@ -264,7 +269,7 @@ export function paperField(
       );
       uniforms.uTime.value = time;
       uniforms.uShredProgress.value = unit((t - 0.45) / 0.45) * 2.5;
-      uniforms.uOpacity.value = T.MathUtils.smoothstep(t, 0.43, 0.56);
+      uniforms.uOpacity.value = T.MathUtils.smoothstep(t, 0.39, 0.485);
       mesh.visible = t > 0.43 && t < 0.95;
     }
   };

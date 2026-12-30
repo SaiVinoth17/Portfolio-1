@@ -87,7 +87,7 @@ function air(scene: T.Scene, embers: boolean) {
   let state = 919;
   const rand = () =>
     (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296;
-  for (let i = 0; i < (embers ? 150 : 250); i++) {
+  for (let i = 0; i < (embers ? 215 : 340); i++) {
     if (embers)
       xyz.push(
         (rand() - 0.5) * 0.8,
@@ -125,7 +125,7 @@ function air(scene: T.Scene, embers: boolean) {
     u.uPixelRatio.value = dpr;
     u.uZOffset.value = 67.5 * unit((t - 0.35) / 0.65);
     u.uOpacity.value = embers
-      ? Math.min(unit(t / 0.05), unit((0.35 - t) / 0.15))
+      ? Math.min(unit((t-.055) / 0.075), unit((0.35 - t) / 0.15))
       : unit((t - 0.385) / 0.07);
     points.visible = u.uOpacity.value > 0;
   };

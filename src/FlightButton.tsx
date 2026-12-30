@@ -1,80 +1,104 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-
+import { useEffect, useRef, type ReactNode } from "react";
 import { travel } from "./path";
+
 export function FlightButton({
   onTravel,
   children,
-  inspect,
   duration,
 }: {
   onTravel: () => void;
   children: ReactNode;
   duration: number;
-  inspect?: () => void;
 }) {
-  const timer = useRef<number | undefined>(undefined);
-  const fired = useRef(false);
-  const [holding, setHolding] = useState(false);
-
+  const button = useRef<HTMLButtonElement>(null);
+  const input = useRef<number | string | null>(null);
   const frame = useRef(0);
   function cancel() {
-    if (timer.current === undefined) return;
+    if (input.current === null) return;
+    input.current = null;
+    window.dispatchEvent(new Event("releasecharge"));
     cancelAnimationFrame(frame.current);
     travel.charge = 0;
-    window.dispatchEvent(new Event("releasecharge"));
-    window.clearTimeout(timer.current);
-    timer.current = undefined;
+    button.current?.style.setProperty("--charge", "0");
   }
-  function release() {
-    cancel();
-    window.clearTimeout(timer.current);
-    setHolding(false);
+  useEffect(() => {
+    window.addEventListener("blur", cancel);
+    document.addEventListener("visibilitychange", cancel);
+    return () => {
+      window.removeEventListener("blur", cancel);
+      document.removeEventListener("visibilitychange", cancel);
+      cancel();
+    };
+  }, []);
+  function start(id: number | string) {
+    if (input.current !== null) return;
+    input.current = id;
+    const since = performance.now();
+    travel.holdDuration = duration;
+    window.dispatchEvent(new Event("charge"));
+    const tick = () => {
+      if (input.current === null) return;
+      if (
+        !button.current ||
+        getComputedStyle(button.current).visibility !== "visible"
+      ) {
+        cancel();
+        return;
+      }
+      const progress = Math.min(
+        1,
+        Math.max(0.0001, (performance.now() - since) / duration),
+      );
+      travel.charge = progress;
+      button.current.style.setProperty("--charge", String(progress));
+      if (progress < 1) frame.current = requestAnimationFrame(tick);
+      else {
+        cancel();
+        travel.departure = Math.round(travel.position);
+        travel.departureTime = performance.now();
+        onTravel();
+      }
+    };
+    tick();
   }
-
-  useEffect(() => cancel, []);
-
   return (
     <button
-      className={
-        (inspect ? "hotspot" : "continue") + (holding ? " holding" : "")
+      ref={button}
+      className="hotspot"
+      aria-label={
+        "Hold for " +
+        duration / 1000 +
+        " seconds to continue. Use pointer, Space or Enter."
       }
-      style={{ "--hold": duration + "ms" } as React.CSSProperties}
-      title={
-        inspect
-          ? "Tap to view project or hold to fly onward"
-          : "Click or hold to fly to the next chapter"
-      }
-      onPointerDown={(event) => {
-        if (!event.isPrimary || event.button !== 0) return;
-        event.currentTarget.setPointerCapture(event.pointerId);
-        fired.current = false;
-        travel.departure = -1;
-        setHolding(true);
-        travel.holdDuration = duration;
-        window.dispatchEvent(new Event("charge"));
-        const start = performance.now();
-        function tick() {
-          travel.charge = Math.min(1, (performance.now() - start) / duration);
-          frame.current = requestAnimationFrame(tick);
-        }
-        tick();
-        timer.current = window.setTimeout(() => {
-          cancel();
-          travel.departure = Math.round(travel.position);
-          travel.departureTime = performance.now();
-          fired.current = true;
-          setHolding(false);
-          onTravel();
-        }, duration);
+      onPointerDown={(e) => {
+        if (!e.isPrimary || e.button !== 0 || input.current !== null) return;
+        e.preventDefault();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        start(e.pointerId);
       }}
-      onPointerUp={release}
-      onPointerCancel={release}
-      onLostPointerCapture={release}
-      onClick={(event) => {
-        if (event.detail === 0 || !fired.current) (inspect ?? onTravel)();
-        fired.current = false;
+      onPointerUp={(e) => {
+        if (input.current === e.pointerId) cancel();
       }}
+      onPointerCancel={(e) => {
+        if (input.current === e.pointerId) cancel();
+      }}
+      onLostPointerCapture={(e) => {
+        if (input.current === e.pointerId) cancel();
+      }}
+      onContextMenu={(e) => e.preventDefault()}
+      onKeyDown={(e) => {
+        if (e.key !== " " && e.key !== "Enter") return;
+        e.preventDefault();
+        if (!e.repeat) start(e.key);
+      }}
+      onKeyUp={(e) => {
+        if (input.current === e.key) cancel();
+      }}
+      onBlur={cancel}
     >
+      <svg aria-hidden="true" viewBox="0 0 100 100">
+        <circle cx="50" cy="50" r="46" pathLength="1" />
+      </svg>
       {children}
     </button>
   );

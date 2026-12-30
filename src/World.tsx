@@ -1,3 +1,4 @@
+import { frameBudget } from "./stream";
 import * as T from "three";
 import { useEffect, useRef } from "react";
 import { production, quad } from "./reference";
@@ -25,7 +26,10 @@ function build(el: HTMLDivElement, fail: () => void) {
     !matchMedia("(pointer:coarse)").matches
       ? T.HalfFloatType
       : T.UnsignedByteType;
-  const targets = [0, 1, 2].map(() => new T.WebGLRenderTarget(1, 1, { type }));
+  const targets = [0, 1, 2].map(
+    (index) =>
+      new T.WebGLRenderTarget(1, 1, { type, depthBuffer: index !== 2 }),
+  );
   const pyramid = Array.from(
     { length: matchMedia("(pointer:coarse)").matches ? 2 : 3 },
     () => new T.WebGLRenderTarget(1, 1, { depthBuffer: false, type }),
@@ -63,6 +67,7 @@ function build(el: HTMLDivElement, fail: () => void) {
         fromScene: { value: null },
         blurred: { value: null },
         rays: { value: null },
+        portrait: reel.moneyHand,
         toScene: { value: null },
         progress: { value: 0 },
         aspect: { value: 1 },
@@ -84,11 +89,13 @@ function build(el: HTMLDivElement, fail: () => void) {
     disposed = false,
     started = false,
     playing = false;
+  const quality = frameBudget(resize);
   function resize() {
     const w = el.clientWidth,
       h = el.clientHeight;
     gl.setPixelRatio(
-      Math.min(devicePixelRatio, 1.65, Math.sqrt(1660000 / (w * h))),
+      Math.min(devicePixelRatio, 1.65, Math.sqrt(1660000 / (w * h))) *
+        quality.scale,
     );
     gl.setSize(w, h);
     u.aspect.value = w / h;
@@ -157,7 +164,7 @@ function build(el: HTMLDivElement, fail: () => void) {
   );
   window.addEventListener(
     "cityreset",
-    () => Object.assign(reel.mapState, { x: 0, y: 0, zoom: 1.02 }),
+    () => Object.assign(reel.mapState, { x: 0, y: 0, zoom: 1.12 }),
     options,
   );
   let previous = 0;
@@ -168,7 +175,9 @@ function build(el: HTMLDivElement, fail: () => void) {
       i = Math.floor(p),
       d = p - i;
     const dt = Math.min(0.1, time - previous);
+    if (previous) quality.sample(ms - previous * 1000);
     previous = time;
+    if (started) reel.advance(travel.requested, fail);
     // Carry the final pose into the next shot and ease out interrupted holds.
     const leaving = travel.departure;
     if (
@@ -217,12 +226,13 @@ function build(el: HTMLDivElement, fail: () => void) {
     if (transition > 0) reel.draw(i + 1, p, time, mouse, targets[1]);
     const primary = targets[transition === 1 ? 1 : i === 0 ? 2 : 0];
     u.fromScene.value = primary.texture;
-    u.rays.value = reel.gardenU.uAtlas.value;
-    if (p > 0.49 && p < 3.18) {
-      pyramid.forEach((dst, j) =>
-        shrink.run(j ? pyramid[j - 1] : primary, dst),
+    u.rays.value = p > 0.45 && p < 1.63 ? reel.gardenU.uAtlas.value : null;
+    if (quality.blur && p > 0.49 && p < 3.18) {
+      pyramid.forEach(
+        (dst, j) =>
+          j <= quality.blur && shrink.run(j ? pyramid[j - 1] : primary, dst),
       );
-      for (let j = pyramid.length - 1; j > 0; j--)
+      for (let j = Math.min(quality.blur, pyramid.length - 1); j > 0; j--)
         expand.run(pyramid[j], pyramid[j - 1]);
       u.blurred.value = pyramid[0].texture;
     } else u.blurred.value = primary.texture;
@@ -232,14 +242,21 @@ function build(el: HTMLDivElement, fail: () => void) {
     u.stage.value = i;
     gl.setRenderTarget(null);
     gl.render(post, cam);
+    reel.titles.draw(gl, p);
     if (!started) {
       started = true;
       travel.ready = true;
+      void gl.compileAsync(shrink.scene, cam);
+      void gl.compileAsync(expand.scene, cam);
       window.dispatchEvent(new Event("worldready"));
     }
     frame = requestAnimationFrame(draw);
   }
-  reel.ready
+  Promise.all([
+    reel.ready,
+    gl.compileAsync(post, cam),
+    gl.compileAsync(reel.ice, cam),
+  ])
     .then(() => {
       if (!disposed) frame = requestAnimationFrame(draw);
     })

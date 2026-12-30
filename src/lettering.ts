@@ -1,131 +1,173 @@
 import * as T from "three";
-import { featured, studio } from "./data";
+import { gardenTime, paperTime } from "./fields";
 
-const phrases = [
-  studio.name,
-  ...featured.map((p) => p.name),
-  studio.founder,
-  "Let’s talk.",
+// Atlas coordinates are in 2048-unit artwork space. The supplied sheet has 1.5x resolution.
+type Cue = [
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number?,
+  number?,
+  boolean?,
 ];
-
-// A bent sheet of type at each of two depths. Transparent margins leave the
-// depth buffer free for the sculpture, particles and the next camera.
-export function lettering(scene: T.Scene, index: number) {
-  const name = phrases[index];
-  const split = name.indexOf(" ");
-  const words = [name.slice(0, split), name.slice(split + 1)];
-  const inks = [
-    "#073d32",
-    "#142956",
-    "#fff7db",
-    "#eefcff",
-    "#2e2015",
-    "#fff0d8",
+const garden: Cue[] = [
+  [0, 0, 775, 372, -0.06, 0.22, 0.59],
+  [1703, 0, 557, 342, 0.2, 0.6, 0.36, -0.23, 0.21, true],
+  [0, 558, 257, 186, 0.31, 0.6, 0.245, 0.23, -0.21],
+  [1389, 0, 557, 314, 0.6, 0.96, 0.25, 0, 0, true],
+];
+const paper: Cue[] = [
+  [0, 372, 365, 186, 0.04, 0.3, 0.25, -0.22, -0.2],
+  [506, 604, 594, 355, 0.3, 0.42, 0.4],
+  [364, 372, 337, 186, 0.42, 0.6, 0.25, -0.23, 0.21],
+  [0, 1023, 483, 169, 0.5, 0.6, 0.25, 0.23, -0.21],
+  [0, 744, 473, 279, 0.6, 0.665, 0.25],
+  [775, 0, 522, 326, 0.665, 0.805, 0.38],
+  [771, 1542, 667, 221, 0.805, 0.87, 0.38],
+  [700, 372, 332, 232, 0.87, 0.99, 0.25, -0.23, 0.21],
+  [1031, 326, 335, 232, 0.93, 0.99, 0.25, 0.23, -0.21],
+];
+const sky: Cue[] = [
+  [484, 960, 622, 176, -0.04, 0.1, 0.35],
+  [1084, 1769, 963, 279, 0.1, 0.3, 0.54],
+  [0, 1193, 580, 362, 0.3, 0.35, 0.48],
+  [1314, 1282, 734, 337, 0.35, 0.5, 0.54],
+  [581, 1136, 732, 336, 0.5, 0.55, 0.54],
+  [1241, 930, 803, 352, 0.55, 0.67, 0.54],
+  [0, 1848, 750, 200, 0.67, 0.74, 0.54],
+  [0, 1555, 770, 293, 0.74, 0.90, 0.54],
+];
+export function lettering() {
+  const scene = new T.Scene(),
+    camera = new T.Camera();
+  const atlas = { value: null as T.Texture | null };
+  const groups = [
+    { clock: gardenTime, items: garden },
+    {
+      clock: (p: number) => p,
+      items: [
+        [258, 558, 247, 166, 1.47, 1.705, 0.19],
+        [1093, 558, 945, 372, 1.705, 1.774, 0.58],
+      ] as Cue[],
+    },
+    { clock: paperTime, items: paper },
+    {
+      clock: (p: number) =>
+        p < 3.6
+          ? -1
+          : p < 4
+            ? ((p - 3.66) * 0.45) / 0.34
+            : p < 4.38
+              ? 0.45 + (p - 4) * 0.82
+              : 0.7616 + (p - 4.38) * 0.65,
+      items: sky,
+    },
   ];
-  const accents = [
-    "#efffc2",
-    "#fffbe6",
-    "#fff5bd",
-    "#8dffef",
-    "#ff5028",
-    "#ffd490",
-  ];
-  const layers = words.map((word, j) => {
-    const canvas = document.createElement("canvas");
-    const c = canvas.getContext("2d")!;
-    const font = j ? "400 300px Italianno" : '500 212px "Bodoni Moda Variable"';
-    const texture = new T.CanvasTexture(canvas);
-    texture.colorSpace = T.SRGBColorSpace;
-    texture.anisotropy = 4;
-    function paint() {
-      c.font = font;
-      c.letterSpacing = j ? "-7px" : "-14px";
-      const metrics = c.measureText(word);
-      const left = metrics.actualBoundingBoxLeft,
-        right = metrics.actualBoundingBoxRight;
-      const top = metrics.actualBoundingBoxAscent,
-        bottom = metrics.actualBoundingBoxDescent;
-      canvas.width = Math.ceil(left + right + 120);
-      canvas.height = Math.ceil(top + bottom + 120);
-      c.font = font;
-      c.letterSpacing = j ? "-7px" : "-14px";
-      c.fillStyle = j ? accents[index] : inks[index];
-      c.shadowBlur = 28;
-      c.shadowColor =
-        !j && [0, 1, 4].includes(index)
-          ? "rgba(255,255,234,.95)"
-          : "rgba(10,6,23,.85)";
-      c.shadowOffsetY = 5;
-      c.fillText(word, left + 60, top + 60);
-      c.shadowBlur = 11;
-      c.fillText(word, left + 60, top + 60);
-      texture.needsUpdate = true;
-    }
-    paint();
-    void document.fonts.load(font, word).then(paint);
-    const geometry = new T.PlaneGeometry(1, 1, 48, 1);
-    const pos = geometry.attributes.position;
-    for (let k = 0; k < pos.count; k++) {
-      const x = pos.getX(k);
-      pos.setZ(k, -0.24 * x * x);
-    }
-    const mesh = new T.Mesh(
-      geometry,
-      new T.MeshBasicMaterial({
-        map: texture,
-        transparent: true,
-        depthWrite: false,
-        fog: false,
-      }),
-    );
-    mesh.renderOrder = 4 + j;
-    scene.add(mesh);
-    return mesh;
-  });
-  return (delta: number, aspect: number, rest: number, time: number) => {
-    const wide = aspect >= 0.95;
-    const d = Math.abs(delta);
-    layers.forEach((mesh, j) => {
-      const sign = j ? 1 : -1;
-      const exit = T.MathUtils.smoothstep(delta, 0.025, j ? 0.215 : 0.32);
-      const enter = T.MathUtils.smoothstep(-delta, 0.015, j ? 0.36 : 0.47);
-      mesh.material.depthTest = d > 0.09;
-      mesh.visible = exit < 1 && enter < 1;
-      if (!mesh.visible) return;
-      const z = j ? 3.58 : 2.99;
-      const h = 2 * (rest - z) * Math.tan((23 * Math.PI) / 180);
-      const w = h * aspect;
-      const image = mesh.material.map!.image as HTMLCanvasElement;
-      const ratio = image.width / image.height;
-      const width = Math.min(
-        w * (wide ? (index === 4 ? 0.345 : 0.49) : 0.91),
-        h * ratio * (wide ? 0.36 : 0.19),
-      );
-      mesh.scale.set(width, width / ratio, width);
-
-      const x = wide ? sign * (index === 4 ? 0.238 : 0.232) : sign * 0.022;
-      const y = wide ? (j ? -0.096 : 0.135) : j ? -0.136 : 0.178;
-      mesh.position.set(
-        w * (x + sign * (exit * 0.31 - enter * 0.16)),
-        h *
-          (y +
-            sign * (enter * 0.34 - exit * 0.16) +
-            0.009 * Math.sin(time * 0.71 + j)),
-        z + exit * 1.15 - enter * 6.8,
-      );
-      mesh.rotation.set(
-        enter * sign * 0.55,
-        sign * (exit * 0.86 - enter * 0.78),
-        sign * (0.035 * Math.sin(time * 0.37) + exit * 0.33 - enter * 0.41) +
-          (j ? 0.065 : 0),
-      );
-      mesh.material.opacity =
-        1 -
-        T.MathUtils.smoothstep(
-          d,
-          delta > 0 ? 0.115 : 0.21,
-          delta > 0 ? (j ? 0.215 : 0.32) : j ? 0.36 : 0.47,
-        );
-    });
+  const plane = new T.PlaneGeometry(1, 1);
+  const captions = groups.flatMap(({ clock, items }) =>
+    items.map(
+      ([x, y, w, h, start, end, size, cx = 0, cy = 0, rotated = false]) => {
+        const width = rotated ? h : w,
+          height = rotated ? w : h;
+        const uniforms = {
+          atlas,
+          region: {
+            value: new T.Vector4(
+              x,
+              2048 - y - height,
+              width,
+              height,
+            ).divideScalar(2048),
+          },
+          turn: { value: rotated },
+          opacity: { value: 1 },
+          radius: { value: 0 },
+        };
+        const material = new T.ShaderMaterial({
+          uniforms,
+          transparent: true,
+          depthTest: false,
+          depthWrite: false,
+          vertexShader: `varying vec2 coord;
+ void main(){coord=uv;gl_Position=modelMatrix*vec4(position,1.);}`,
+          fragmentShader: `uniform vec4 region;
+ uniform sampler2D atlas;
+ uniform bool turn;
+ uniform float opacity,radius;
+ varying vec2 coord;
+ vec4 sampleInk(vec2 p){
+ vec2 q=clamp(p,region.xy+.0005,region.xy+region.zw-.0005);
+ vec4 c=texture2D(atlas,q);
+ return vec4(c.rgb*c.a,c.a);
+ }
+ void main(){
+ vec2 uv=region.xy+region.zw*(turn?vec2(coord.y,1.-coord.x):coord);
+ vec4 ink=sampleInk(uv);
+ if(radius>.00001){
+ for(int i=0;i<6;i++){
+ float a=float(i)*1.04719755;
+ ink+=sampleInk(uv+vec2(cos(a),sin(a))*radius);
+ }
+ ink/=7.;
+ }
+ gl_FragColor=vec4(ink.rgb/max(ink.a,.001),ink.a*opacity);
+ }`,
+        });
+        const mesh = new T.Mesh(plane, material);
+        mesh.frustumCulled = false;
+        scene.add(mesh);
+        return {
+          material,
+          update(p: number, aspect: number) {
+            const local = clock(p);
+            const fade = Math.min(0.03, (end - start) * 0.16);
+            const phase = Math.min(local - start, end - local) / fade;
+            mesh.visible = phase > 0;
+            if (!mesh.visible) return false;
+            const focus = T.MathUtils.smoothstep(phase, 0, 1);
+            const travel = (local - start) / (end - start);
+            const span = Math.min(
+              size *
+                (clock === paperTime ? 1.42 : 1) *
+                Math.max(1, 1.36 / aspect),
+              0.87,
+              (0.65 * w) / h / aspect,
+            );
+            const scale =
+              span *
+              (0.95 +
+                0.1 * travel +
+                (1 - focus) * (travel > 0.5 ? 0.24 : -0.15));
+            mesh.scale.set(2 * scale, ((2 * scale * h) / w) * aspect, 1);
+            mesh.position.set(cx * (aspect < 1 ? 0.85 : 2), cy * 2, 0);
+            uniforms.opacity.value = focus;
+            uniforms.radius.value = (1 - focus) * 0.005;
+            return true;
+          },
+        };
+      },
+    ),
+  );
+  return {
+    atlas,
+    draw(gl: T.WebGLRenderer, p: number) {
+      if (!atlas.value || p < 0.52 || p > 4.7) return;
+      let visible = false;
+      for (const cue of captions)
+        visible =
+          cue.update(p, gl.domElement.width / gl.domElement.height) || visible;
+      if (!visible) return;
+      gl.autoClear = false;
+      gl.render(scene, camera);
+      gl.autoClear = true;
+    },
+    dispose() {
+      plane.dispose();
+      captions.forEach((item) => item.material.dispose());
+    },
   };
 }

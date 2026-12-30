@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <link rel="icon" href="/reference/assets/brand/favicon.png" />
+  <title>Zero · Texture comparison</title>
+  <style>
+    body {
+      margin: 4vw auto;
+      width: min(1100px, 92vw);
+      font: 16px system-ui;
+      background: #101518;
+      color: #edf4f5;
+    }
+    h1 {
+      font-size: clamp(28px, 4vw, 54px);
+      letter-spacing: -0.05em;
+      font-weight: 500;
+      margin: 0.3em 0;
+    }
+    small,
+    output {
+      color: #a1eddb;
+    }
+    main {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      margin-top: 12px;
+    }
+    button,
+    select {
+      background: #223035;
+      color: inherit;
+      border: 1px solid #405054;
+      padding: 9px;
+      border-radius: 6px;
+    }
+    td,
+    th {
+      text-align: left;
+      padding: 10px 8px;
+      border-bottom: 1px solid #334046;
+    }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+    }
+    section {
+      overflow: auto;
+    }
+    p {
+      color: #bacacc;
+    }
+    tr.active {
+      background: #203c38;
+    }
+    label {
+      display: inline-block;
+      margin: 12px 12px 12px 0;
+    }
+  </style>
+  <small>ZERO / ASSET REVIEW</small>
+  <h1>Origami lighting</h1>
+  <p>
+    Compare the four baked occlusion maps with a GPU-decoded ETC1S atlas. Higher
+    PSNR indicates less pixel error at the source resolution.
+  </p>
+  <section>
+    <table>
+      <thead>
+        <tr>
+          <th>Source or tile size</th>
+          <th>File bytes</th>
+          <th>Estimated VRAM</th>
+          <th>PSNR</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </section>
+  <label
+    >Inspect
+    <select>
+      <option>Angelfish</option>
+      <option>Goldfish</option>
+      <option>Wolf</option>
+      <option>Seal</option>
+    </select></label
+  >
+  <label><input type="checkbox" /> Show error × 5</label>
+  <main>
+    <div>Original WebP<canvas width="1024" height="1024"></canvas></div>
+    <div>
+      <output>Decoding…</output><canvas width="1024" height="1024"></canvas>
+    </div>
+  </main>
+  <h2>Tunnel geometry</h2>
+  <p id="geometry"></p>
+  <label
+    >Rotate both models
+    <input id="angle" type="range" min="-180" max="180" value="22"
+  /></label>
+  <main>
+    <div class="model">
+      Original &middot; <span></span><canvas width="512" height="512"></canvas>
+    </div>
+    <div class="model">
+      Draco &middot; <span></span><canvas width="512" height="512"></canvas>
+    </div>
+  </main>
+  <p>
+    Color represents surface normals. Buffer sizes estimate GPU storage for
+    decoded vertex attributes and indices.
+  </p>
+  <p>
+    Memory assumes RGBA8 with mipmaps for WebP and 4 bits/pixel without mipmaps
+    for opaque BC1 or ETC1. Actual device formats vary. Transfer figures exclude
+    HTTP headers.
+  </p>
+  <script type="module" src="./compare.js"></script>
+</html>

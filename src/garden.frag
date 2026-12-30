@@ -54,7 +54,9 @@ precision mediump float;
         float lum = dot(col, vec3(0.299, 0.587, 0.114));
         float glow = smoothstep(0.42, 1.0, lum);
         col += glow * glow * uGardenBloom;
-        return col;
+        vec3 haze = mix(vec3(.42,.67,.66),vec3(.68,.94,.87),vUv.y);
+        haze += vec3(.55) * exp(-12. * dot(vUv-.5,vUv-.5));
+        return mix(haze,col,uProgress);
     }
     vec4 sampleBgA() {
         if (uParallaxOn > 0.5 && uParallaxSlot < 0.5) {
@@ -79,7 +81,7 @@ precision mediump float;
     void main() {
         vec4 sceneColor = texture2D(tDiffuse, vUv);
         vec4 pBg;
-        if (uProgress < 0.001) {
+        if (uParallaxOn > .5 || uProgress < 0.001) {
             pBg = sampleBgA();
         } else if (uProgress > 0.999) {
             pBg = sampleBgB();

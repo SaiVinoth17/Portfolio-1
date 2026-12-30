@@ -1,0 +1,182 @@
+{
+  "bytes": {
+    "all": 22273836,
+    "js": 2240350,
+    "jsGzip": 578968,
+    "css": 51306,
+    "models": 1687364,
+    "textures": 13068290
+  },
+  "runs": [
+    {
+      "opening": {
+        "ready": 2476.70000000007,
+        "renderer": "ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001636) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "memory": {
+          "texture": 55956876,
+          "buffer": 77940,
+          "renderbuffer": 8192000,
+          "drawingbuffer": 12288000,
+          "total": 76514816
+        },
+        "transfer": 9349838,
+        "city": true,
+        "width": 1280,
+        "gpuCommitted": 303693824
+      },
+      "settled": {
+        "ready": 2476.70000000007,
+        "renderer": "ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001636) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "memory": {
+          "texture": 55956876,
+          "buffer": 77940,
+          "renderbuffer": 8192000,
+          "drawingbuffer": 12288000,
+          "total": 76514816
+        },
+        "transfer": 9349838,
+        "city": true,
+        "width": 1280
+      },
+      "end": {
+        "ready": 2476.70000000007,
+        "renderer": "ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001636) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "memory": {
+          "texture": 168719320,
+          "buffer": 1960160,
+          "renderbuffer": 20480000,
+          "drawingbuffer": 12288000,
+          "total": 203447480
+        },
+        "transfer": 9349838,
+        "city": true,
+        "width": 1280,
+        "gpuCommitted": 435433472
+      },
+      "chapters": [
+        "Nilgiris Explorers",
+        "Ooty Mistwings",
+        "Aevion Studio OS",
+        "Studio",
+        "Contact"
+      ],
+      "errors": [],
+      "frames": 1041,
+      "p50": 6.900000000001455,
+      "p95": 7.299999999999272,
+      "mean": 7.890297790585974
+    },
+    {
+      "opening": {
+        "ready": 1427.0999999999767,
+        "renderer": "ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001636) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "memory": {
+          "texture": 55956876,
+          "buffer": 77940,
+          "renderbuffer": 8192000,
+          "drawingbuffer": 12288000,
+          "total": 76514816
+        },
+        "transfer": 9349838,
+        "city": true,
+        "width": 1280
+      },
+      "settled": {
+        "ready": 1427.0999999999767,
+        "renderer": "ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001636) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "memory": {
+          "texture": 55956876,
+          "buffer": 77940,
+          "renderbuffer": 8192000,
+          "drawingbuffer": 12288000,
+          "total": 76514816
+        },
+        "transfer": 9349838,
+        "city": true,
+        "width": 1280
+      },
+      "end": {
+        "ready": 1427.0999999999767,
+        "renderer": "ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001636) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "memory": {
+          "texture": 168719320,
+          "buffer": 1960160,
+          "renderbuffer": 20480000,
+          "drawingbuffer": 12288000,
+          "total": 203447480
+        },
+        "transfer": 9349838,
+        "city": true,
+        "width": 1280
+      },
+      "chapters": [
+        "Nilgiris Explorers",
+        "Ooty Mistwings",
+        "Aevion Studio OS",
+        "Studio",
+        "Contact"
+      ],
+      "errors": [],
+      "frames": 1119,
+      "p50": 6.900000000001455,
+      "p95": 7.100000000000364,
+      "mean": 7.240840035746208
+    },
+    {
+      "opening": {
+        "ready": 1237.9000000000233,
+        "renderer": "ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001636) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "memory": {
+          "texture": 55956876,
+          "buffer": 77940,
+          "renderbuffer": 8192000,
+          "drawingbuffer": 12288000,
+          "total": 76514816
+        },
+        "transfer": 9349838,
+        "city": true,
+        "width": 1280
+      },
+      "settled": {
+        "ready": 1237.9000000000233,
+        "renderer": "ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001636) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "memory": {
+          "texture": 55956876,
+          "buffer": 77940,
+          "renderbuffer": 8192000,
+          "drawingbuffer": 12288000,
+          "total": 76514816
+        },
+        "transfer": 9349838,
+        "city": true,
+        "width": 1280
+      },
+      "end": {
+        "ready": 1237.9000000000233,
+        "renderer": "ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001636) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "memory": {
+          "texture": 168719320,
+          "buffer": 1960160,
+          "renderbuffer": 20480000,
+          "drawingbuffer": 12288000,
+          "total": 203447480
+        },
+        "transfer": 9349838,
+        "city": true,
+        "width": 1280
+      },
+      "chapters": [
+        "Nilgiris Explorers",
+        "Ooty Mistwings",
+        "Aevion Studio OS",
+        "Studio",
+        "Contact"
+      ],
+      "errors": [],
+      "frames": 1129,
+      "p50": 6.900000000000546,
+      "p95": 7.199999999999818,
+      "mean": 7.18910540301152
+    }
+  ]
+}

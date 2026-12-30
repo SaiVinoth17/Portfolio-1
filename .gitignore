@@ -53,3 +53,6 @@ next-env.d.ts
 /dist/
 /work/
 /outputs/
+
+/tools/node_modules/
+/tools/review/

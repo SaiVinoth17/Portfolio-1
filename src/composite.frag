@@ -1,7 +1,7 @@
 varying vec2 vUv;
-uniform sampler2D fromScene,toScene,blurred,rays;
+uniform sampler2D fromScene,toScene,blurred,rays,portrait;
 uniform float progress,aspect,tick,stage,positionOnTrack;
-float hash(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.54);}
+float hash(vec2 p){vec3 v=fract(p.xyx*vec3(.1031,.1030,.0973)); v+=dot(v,v.yzx+33.33);return fract((v.x+v.y)*v.z);}
 vec3 shaft(float slot){
  vec2 coord=(vUv-.5)*min(vec2(aspect/1.777,1.777/aspect),1.)+.5;
  return texture2D(rays,(coord*vec2(1320.,743.)+vec2(slot*1320.+step(1.5,slot)*2.,0.))/vec2(4096.,2661.)).rgb;
@@ -33,18 +33,37 @@ void main(){
  }
  vec3 color=mix(texture2D(fromScene,a).rgb,texture2D(blurred,a).rgb,blur);
  if(t>0.)color=mix(color,texture2D(toScene,b).rgb,blend);
+ // The engraved oval opens onto the reaching hand before the notes ignite.
+ if(z>2.45 && z<2.69){
+   float reveal=smoothstep(2.45,2.59,z)*(1.-smoothstep(2.604,2.69,z));
+   vec2 uv=p*(.79+1.9*(z-2.6))+.5;
+   vec3 engraving=pow(texture2D(portrait,clamp(uv,0.,1.)).rgb,vec3(2.2));
+   float oval=length(p*vec2(.98,.83));
+   color=mix(color,texture2D(blurred,a).rgb,reveal*.88);
+   engraving+=vec3(.63,.36,.12)*exp(-260.*dot(p,p));
+   color=mix(color,engraving,reveal*(1.-smoothstep(.48,.57,oval)));
+ }
  if(soft>0.){
  float frame=mod(tick*.55,3.);
  vec3 sun=mix(shaft(floor(frame)),shaft(mod(floor(frame)+1.,3.)),smoothstep(0.,1.,fract(frame)));
  color+=sun*soft*12.*smoothstep(.71,1.34,z);
  }
  if(z>3.17&&z<3.63){
-   float light=smoothstep(3.17,3.3,z)*(1.-smoothstep(3.46,3.63,z));
-   color+=light*vec3(.79,1.,.93)*(.21*exp(-24.*d)+.65*exp(-1750.*d*d));
+   float light=smoothstep(3.11,3.28,z)*(1.-smoothstep(3.46,3.63,z));
+   color+=light*vec3(.79,1.,.93)*(.21*exp(-24.*d)+1.4*exp(-900.*d*d));
  }
+ // Hold the introductory white field until the first reach.
+ if(z>.48 && z<.73) flash=max(flash,smoothstep(.48,.56,z)*(1.-smoothstep(.60,.72,z)));
  color=mix(color,vec3(1.),flash);
  color=pow(max(color,vec3(0.)),vec3(.45455));
- color*=1.-.17*dot(q,q);
- color+=(hash(gl_FragCoord.xy+floor(tick*18.))-.5)*.04;
+ if(z>3.66 && z<4.38){
+   float clouds=smoothstep(3.66,3.76,z)*(1.-smoothstep(4.04,4.38,z));
+   color=mix(color,vec3(1.),clouds*.81*(1.-smoothstep(.14,.72,d)));
+ }
+ float crimson=smoothstep(1.45,1.66,z)*(1.-smoothstep(2.4,2.6,z));
+ color*=1.-(.12+.49*crimson)*dot(q,q)*(1.-flash);
+ color*=1.-vec3(.04,.24,.22)*crimson;
+ color+=vec3(.038,.006,.003)*crimson*exp(-9.*d*d);
+ color+=(hash(gl_FragCoord.xy+floor(tick*18.))-.5)*(.083+.10*crimson);
  gl_FragColor=vec4(color,1.);
 }

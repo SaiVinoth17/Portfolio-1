@@ -33,7 +33,8 @@ attribute vec3 aOffset;
     float fadeX = smoothstep(0.0, 0.3, (uBounds.x - abs(cp.x)) / uBounds.x);
     float fadeY = smoothstep(0.0, 0.3, (uBounds.y - abs(cp.y)) / uBounds.y);
     float fadeZ = smoothstep(0.0, 0.3, (uBounds.z - abs(cp.z)) / uBounds.z);
-    vOpacity = fadeX * fadeY * fadeZ;
+    float depth = -(modelViewMatrix * vec4(cp+uBoundsCenter,1.)).z;
+    vOpacity = fadeX * fadeY * fadeZ * smoothstep(.11,.36,depth);
     vec3 worldOffset = cp + uBoundsCenter;
     if (vOpacity < 0.001) {
       gl_Position = vec4(0.0, 0.0, -2.0, 1.0);

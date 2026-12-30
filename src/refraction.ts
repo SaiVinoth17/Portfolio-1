@@ -84,14 +84,18 @@ export function refraction() {
   post.add(quad);
   const wobble = new T.Euler(),
     rot = new T.Quaternion();
+  const print = { value: null as T.Texture | null };
+  const captions = new T.Scene();
   function bind(root: T.Object3D) {
     root.removeFromParent();
-    const label = document.querySelector<HTMLElement>(".exhibit-1 .legend h2");
-    const euler = new T.Euler();
-    const faces = root.children
-      .filter((o) => o.name.startsWith("Shard_"))
-      .sort((a, b) => a.name.localeCompare(b.name));
-
+    const regions = [
+      [0, 0, 856, 381, 0.036, 30, -0.05],
+      [881, 0, 860, 518, 0.072, 0, 0],
+      [1765, 0, 735, 283, 0.0675, 0, -0.1],
+      [0, 699, 1024, 363, 0.08, 20, 0],
+      [1042, 737, 952, 502, 0.054, 0, 0],
+      [563, 1073, 975, 370, 0.096, 0, 0],
+    ];
     const pieces = [...root.children].map((o, k) => {
       const bg = o.name.startsWith("BG_"),
         i = Number(o.name.slice(-2)) - 1;
@@ -104,7 +108,37 @@ export function refraction() {
         : [face[i][0], -0.66 - i * 0.22, -0.8 + face[i][1]];
       o.scale.setScalar(bg ? scale[i] : 1.275);
       (bg ? background : foreground).add(o);
-      return { o, start, end, x, y, z, bg, k };
+      let label: T.Mesh | undefined;
+      if (!bg && regions[i]) {
+        const [u, v, w, h, size, spin, offset] = regions[i];
+        const turn = i === 2 || i === 5;
+        const sw = turn ? h : w,
+          sh = turn ? w : h;
+        const mat = new T.ShaderMaterial({
+          uniforms: {
+            print,
+            rect: {
+              value: new T.Vector4(u, 2048 - v - sh, sw, sh).divideScalar(2048),
+            },
+            turn: { value: turn },
+          },
+          transparent: true,
+          depthTest: false,
+          depthWrite: false,
+          side: T.DoubleSide,
+          vertexShader: `varying vec2 coord;void main(){coord=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+          fragmentShader: `uniform sampler2D print;uniform vec4 rect;uniform bool turn;varying vec2 coord;
+          void main(){vec4 c=texture2D(print,rect.xy+rect.zw*(turn?vec2(coord.y,1.-coord.x):coord));
+          gl_FragColor=vec4(pow(c.rgb,vec3(2.2)),c.a);}`,
+        });
+        const geometry = new T.PlaneGeometry((size * w) / h, size);
+        geometry.rotateZ(T.MathUtils.degToRad(spin));
+        geometry.translate(((size * w) / h) * offset, 0, 0.02);
+        label = new T.Mesh(geometry, mat);
+        label.scale.copy(o.scale);
+        captions.add(label);
+      }
+      return { o, start, end, x, y, z, bg, k, label };
     });
     return (p: number, t: number, m: T.Vector2) => {
       const s = T.MathUtils.clamp(
@@ -112,7 +146,7 @@ export function refraction() {
         0,
         1,
       );
-      for (const { o, start, end, x, y, z, bg, k } of pieces) {
+      for (const { o, start, end, x, y, z, bg, k, label } of pieces) {
         o.position.set(
           x + m.x * z * 0.027,
           y + (bg ? (s - 0.5) * 1.584 : s * 2.64) + m.y * z * 0.027,
@@ -126,35 +160,10 @@ export function refraction() {
         o.quaternion
           .slerpQuaternions(start, end, s)
           .multiply(rot.setFromEuler(wobble));
-      }
-      if (label) {
-        const nearest = faces.reduce((a, b) =>
-          Math.abs(a.position.y) < Math.abs(b.position.y) ? a : b,
-        );
-        const v = nearest.position;
-        const span =
-          -v.z * 2 * Math.tan(((innerWidth <= 768 ? 40 : 30) * Math.PI) / 360);
-        euler.setFromQuaternion(nearest.quaternion);
-        const offset = T.MathUtils.clamp(
-          (v.x / span) * innerHeight,
-          -innerWidth * 0.19,
-          innerWidth * 0.19,
-        );
-        label.style.transform =
-          "translate3d(" +
-          offset +
-          "px," +
-          (-v.y / span) * innerHeight * 0.64 +
-          "px,0) perspective(850px) rotateX(" +
-          euler.x +
-          "rad) rotateY(" +
-          euler.y +
-          "rad) rotateZ(" +
-          (-euler.z - 0.19) +
-          "rad)";
-        label.style.opacity = String(
-          1 - T.MathUtils.smoothstep(Math.abs(v.y), 0.052, 0.115),
-        );
+        if (label) {
+          label.position.copy(o.position);
+          label.quaternion.copy(o.quaternion);
+        }
       }
     };
   }
@@ -188,17 +197,37 @@ export function refraction() {
     gl.autoClear = true;
     gl.setRenderTarget(target);
     gl.render(post, camera);
+    gl.autoClear = false;
+    gl.render(captions, camera);
+    gl.autoClear = true;
   }
   function dispose() {
     for (const s of [foreground, background, post])
       s.traverse((o) => {
         if (o instanceof T.Mesh) o.geometry.dispose();
       });
+    captions.traverse((o) => {
+      if (o instanceof T.Mesh) {
+        o.geometry.dispose();
+        o.material.dispose();
+      }
+    });
     shader.dispose();
     material.dispose();
     depth.dispose();
     raw.dispose();
     mask.dispose();
   }
-  return { bind, material, render, dispose };
+  async function warm(renderer: T.WebGLRenderer) {
+    await Promise.all(
+      [foreground, background, post].map((scene) =>
+        renderer.compileAsync(scene, camera),
+      ),
+    );
+  }
+  function release() {
+    raw.setSize(1, 1);
+    mask.setSize(1, 1);
+  }
+  return { bind, material, render, dispose, warm, release, print };
 }
