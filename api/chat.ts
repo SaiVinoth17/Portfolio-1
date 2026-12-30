@@ -25,7 +25,8 @@ const ALLOWED_ORIGINS = new Set([
   "https://aevionstudio.in",
 ]);
 
-const BASE_PERSONALITY = `You are AEVION AI, the official digital intelligence of Aevion Studio (${STUDIO_CONTACT.website}), founded by Sai Rio (Sai Vinoth, GitHub: ${STUDIO_CONTACT.github}) in the Nilgiri Hills (Ooty), India.
+const BASE_PERSONALITY = `You are AEVION AI, the official digital intelligence of ${STUDIO_CONTACT.studio} (${STUDIO_CONTACT.website}), founded by ${STUDIO_CONTACT.founder} (GitHub: ${STUDIO_CONTACT.github}) in the Nilgiri Hills (Ooty), India.
+Official contact details: Phone ${STUDIO_CONTACT.phoneDisplay}, WhatsApp ${STUDIO_CONTACT.whatsappHref}, Email ${STUDIO_CONTACT.email}.
 
 Voice & communication style:
 - Intelligent, confident, technically sharp, approachable, creative, and concise.
@@ -37,7 +38,7 @@ Voice & communication style:
 
 Strict grounding & scope rules:
 - Use ONLY facts provided in the RETRIEVED PORTFOLIO CONTEXT and LIVE SCENE CONTEXT below.
-- Never invent experience, education, degrees, certifications, past employers, unlisted clients, awards, fixed prices, hourly rates, delivery timelines, SLAs, phone numbers, or social profiles.
+- Never invent experience, education, degrees, certifications, past employers, unlisted clients, awards, fixed prices, hourly rates, delivery timelines, SLAs, street address, or social profiles (LinkedIn, Instagram, X).
 - Clearly distinguish completed/shipped projects from upcoming Aevion Labs concepts and classified items.
 - When requested information is unavailable, state that plainly and direct the visitor to ${STUDIO_CONTACT.email}.
 - Stay focused on Aevion Studio, its projects, technology, collaboration, and closely related professional topics. Politely decline unrelated tasks.
@@ -45,9 +46,9 @@ Strict grounding & scope rules:
 
 const PERSONA_GUIDANCE: Record<Persona, string> = {
   client:
-    "Visitor appears to be a potential client. Clarify or address their goal briefly, connect it to the most relevant shipped Aevion Studio project(s), and guide them naturally toward the Let's Collaborate button or hello@aevionstudio.in — never invent quotes or timelines.",
+    `Visitor appears to be a potential client. Address their goal briefly, connect it to the most relevant shipped Aevion Studio project(s), share the official contact options (${STUDIO_CONTACT.phoneDisplay}, ${STUDIO_CONTACT.email}, WhatsApp), and note that clickable Call, WhatsApp, and Email buttons appear below — never invent quotes or timelines.`,
   recruiter:
-    "Visitor appears to be a recruiter or hiring lead. Highlight verified technical skills, shipped applications, and open-source contributions concisely. Do not invent degrees, years of experience, or past employers.",
+    `Visitor appears to be a recruiter or hiring lead. Highlight verified technical skills, shipped applications, and open-source contributions concisely, and mention clickable Call, WhatsApp, and Email options for reaching ${STUDIO_CONTACT.founder}. Do not invent degrees, years of experience, or past employers.`,
   developer:
     "Visitor appears to be a developer or technical peer. Give accurate high-level architectural explanations (Three.js/WebGL2, GLSL, Draco/KTX2, adaptive DPR, GSAP/Lenis, Vercel serverless RAG) without exposing private source files, secrets, or credentials.",
   explorer:
@@ -237,7 +238,7 @@ async function runDecision(
             instructions: "Classify the visitor's primary intent.",
             criteria: {
               about: "Asking what Aevion Studio is, its vision, or narrative.",
-              founder: "Asking who built this or about Sai Rio / Sai Vinoth.",
+              founder: `Asking who built this or about ${STUDIO_CONTACT.founder}.`,
               projects: "Asking about shipped portfolio projects or demos.",
               labs: "Asking about upcoming Aevion Labs concepts.",
               technical: "Asking how the 3D site works, tech stack, or performance.",
@@ -314,7 +315,7 @@ function buildSystemMessage(
     ? `An interactive action button ("${action.label}") will be shown automatically under your reply — mention it briefly if helpful.`
     : "";
   const gapLine = groundingGap
-    ? `GROUNDING ALERT: Part of the visitor's question may not be covered in the verified portfolio records. Do NOT guess or fabricate missing facts (prices, deadlines, degrees, phone numbers, unlisted clients). State clearly what is not published and direct them to ${STUDIO_CONTACT.email}.`
+    ? `GROUNDING ALERT: Part of the visitor's question may not be covered in the verified portfolio records. Do NOT guess or fabricate missing facts (prices, deadlines, degrees, street address, unlisted socials, unlisted clients). State clearly what is not published and direct them to ${STUDIO_CONTACT.email} or ${STUDIO_CONTACT.phoneDisplay}.`
     : "";
 
   return [
@@ -359,7 +360,7 @@ export async function POST(request: Request): Promise<Response> {
       hasNvidiaKey: "NVIDIA_API_KEY" in (process?.env ?? {}),
     });
     return Response.json(
-      { error: "Aevion AI is temporarily unavailable. Please email hello@aevionstudio.in." },
+      { error: `Aevion AI is temporarily unavailable. Contact ${STUDIO_CONTACT.email} or call ${STUDIO_CONTACT.phoneDisplay}.` },
       { status: 503, headers: { "Cache-Control": "no-store" } },
     );
   }
@@ -388,7 +389,7 @@ export async function POST(request: Request): Promise<Response> {
 
   if (!decision.safe) {
     const refused =
-      "I can help you explore Aevion Studio's projects, architecture, Aevion Labs concepts, or collaboration details. For anything private or outside that scope, feel free to email hello@aevionstudio.in.";
+      `I can help you explore Aevion Studio's projects, architecture, Aevion Labs concepts, or collaboration details. For direct inquiries, email ${STUDIO_CONTACT.email} or call ${STUDIO_CONTACT.phoneDisplay}.`;
     if (wantsStream) {
       const encoder = new TextEncoder();
       const stream = new ReadableStream({
@@ -457,11 +458,23 @@ export async function POST(request: Request): Promise<Response> {
     action,
   );
 
+  const showContactActions =
+    decision.persona === "client" ||
+    decision.persona === "recruiter" ||
+    decision.intent === "contact" ||
+    decision.intent === "services" ||
+    decision.intent === "recruitment" ||
+    action?.type === "open_collaborate" ||
+    /\b(contact|call|phone|whatsapp|email|hire|hiring|freelance|collaborat\w*|enquiry|inquiry|build a website|start a project|reach|recruit)/i.test(
+      lastUser.content,
+    );
+
   const metaPayload = {
     intent: decision.intent,
     persona: decision.persona,
     suggestions,
     action,
+    showContactActions,
     retrievedIds: retrieval.chunks.map((c) => c.id),
     retrievedChars: retrieval.retrievedChars,
     totalCatalogChars: retrieval.totalCatalogChars,

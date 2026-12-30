@@ -44,11 +44,16 @@ export interface KnowledgeChunk {
 }
 
 export const STUDIO_CONTACT = {
-  email: "hello@aevionstudio.in",
-  licenseEmail: "hello@aevion.studio",
+  founder: "Sai Vinoth",
+  studio: "Aevion Studio",
+  phoneDisplay: "+91 7604904217",
+  phoneHref: "tel:+917604904217",
+  whatsappHref: "https://wa.me/917604904217",
+  email: "saivinothdeveloper@gmail.com",
+  emailHref: "mailto:saivinothdeveloper@gmail.com",
   website: "https://www.aevionstudio.in/",
   github: "https://github.com/SaiVinoth17",
-};
+} as const;
 
 export const SCENE_CATALOG: Record<
   number,
@@ -165,18 +170,18 @@ export const KNOWLEDGE_CHUNKS: KnowledgeChunk[] = [
   {
     id: "founder-profile",
     category: "founder",
-    title: "Founder — Sai Rio (Sai Vinoth)",
+    title: "Founder — Sai Vinoth",
     status: "reference",
     keywords: [
-      "founder", "sai", "rio", "vinoth", "saivinoth", "saivinoth17", "creator",
+      "founder", "sai", "vinoth", "rio", "saivinoth", "saivinoth17", "creator",
       "built", "owner", "author", "developer", "engineer", "background", "bio",
       "person", "behind", "who made", "who built", "copyright", "resume", "cv",
     ],
     sceneIds: [0, 5],
     personas: ["recruiter", "client", "developer", "explorer"],
-    url: "https://github.com/SaiVinoth17",
+    url: STUDIO_CONTACT.github,
     content:
-      "Aevion Studio is founded by Sai Rio (also publishing open-source work on GitHub as SaiVinoth17 / Sai Vinoth), based in the Nilgiri Hills, India. Verified public work spans full-stack web apps (React, Next.js, TypeScript), applied AI tooling (Python, OpenStreetMap, desktop agent concepts), and real-time 3D/WebGL experiences (Three.js, GLSL shaders, GSAP, Lenis). Specific degrees, past employers, certifications, and years of experience are not listed in this portfolio — direct recruitment or background questions to hello@aevionstudio.in.",
+      `Aevion Studio is founded by ${STUDIO_CONTACT.founder} (GitHub: ${STUDIO_CONTACT.github}), based in the Nilgiri Hills (Ooty), India. Verified public work spans full-stack web apps (React, Next.js, TypeScript), applied AI tooling (Python, OpenStreetMap, desktop agent concepts), and real-time 3D/WebGL experiences (Three.js, GLSL shaders, GSAP, Lenis). Specific degrees, past employers, certifications, and years of experience are not listed in this portfolio — direct recruitment or background questions to ${STUDIO_CONTACT.email} or ${STUDIO_CONTACT.phoneDisplay}.`,
   },
   {
     id: "project-aevion-studio",
@@ -191,9 +196,9 @@ export const KNOWLEDGE_CHUNKS: KnowledgeChunk[] = [
     ],
     sceneIds: [0, 5],
     personas: ["client", "recruiter", "developer", "explorer"],
-    url: "https://www.aevionstudio.in/",
+    url: STUDIO_CONTACT.website,
     content:
-      "Completed flagship project: Aevion Studio (https://www.aevionstudio.in/) — Sai Rio's independent technology studio portfolio featuring six connected WebGL/Three.js scenes, custom GLSL shaders, Draco/KTX2 asset streaming, adaptive DPR quality scaling, procedural sound design, and an interactive 3D project city. Built with TypeScript, React 19, Vite, Three.js, GSAP, and Lenis.",
+      `Completed flagship project: Aevion Studio (${STUDIO_CONTACT.website}) — ${STUDIO_CONTACT.founder}'s independent technology studio portfolio featuring six connected WebGL/Three.js scenes, custom GLSL shaders, Draco/KTX2 asset streaming, adaptive DPR quality scaling, procedural sound design, and an interactive 3D project city. Built with TypeScript, React 19, Vite, Three.js, GSAP, and Lenis.`,
   },
   {
     id: "project-house-of-petalss",
@@ -239,7 +244,7 @@ export const KNOWLEDGE_CHUNKS: KnowledgeChunk[] = [
     sceneIds: [5],
     personas: ["client", "explorer"],
     content:
-      "Featured map project: TREE CAFEE — appears as a building on the Aevion World city map. Detailed description, live URL, and stack notes are not currently published in the portfolio repository; visitors can ask hello@aevionstudio.in for details.",
+      `Featured map project: TREE CAFEE — appears as a building on the Aevion World city map. Detailed description, live URL, and stack notes are not currently published in the portfolio repository; visitors can contact ${STUDIO_CONTACT.email} or ${STUDIO_CONTACT.phoneDisplay} for details.`,
   },
   {
     id: "project-nilgiris-explorers",
@@ -317,7 +322,7 @@ export const KNOWLEDGE_CHUNKS: KnowledgeChunk[] = [
     sceneIds: [5],
     personas: ["explorer"],
     content:
-      "Featured map project: Aevion Terrarium — appears on the Aevion World city map. Full details and links are not currently published in the repository; contact hello@aevionstudio.in to inquire.",
+      `Featured map project: Aevion Terrarium — appears on the Aevion World city map. Full details and links are not currently published in the repository; contact ${STUDIO_CONTACT.email} or ${STUDIO_CONTACT.phoneDisplay} to inquire.`,
   },
   {
     id: "lab-ooty-os",
@@ -452,9 +457,9 @@ export const KNOWLEDGE_CHUNKS: KnowledgeChunk[] = [
     ],
     sceneIds: [0, 5],
     personas: ["client"],
-    url: "mailto:hello@aevionstudio.in",
+    url: STUDIO_CONTACT.emailHref,
     content:
-      "Aevion Studio collaborates with businesses, founders, and teams on: (1) custom web applications and storefronts (examples: House of Petalss, ParkAndWash, Nilgiris Explorers, MistWings Holidays), (2) immersive 3D/WebGL interactive websites and brand experiences (example: Aevion World), and (3) applied AI systems, dashboards, and automation tools (examples: LeadForge OS, ASTRA DEFENSE, Aevion AI). For project scope, availability, and custom proposals, use the 'Let's Collaborate' button or email hello@aevionstudio.in.",
+      `Aevion Studio collaborates with businesses, founders, and teams on: (1) custom web applications and storefronts (examples: House of Petalss, ParkAndWash, Nilgiris Explorers, MistWings Holidays), (2) immersive 3D/WebGL interactive websites and brand experiences (example: Aevion World), and (3) applied AI systems, dashboards, and automation tools (examples: LeadForge OS, ASTRA DEFENSE, Aevion AI). For project scope, freelance services, hiring, or collaboration, contact ${STUDIO_CONTACT.founder} via Call (${STUDIO_CONTACT.phoneDisplay}), WhatsApp (${STUDIO_CONTACT.whatsappHref}), or Email (${STUDIO_CONTACT.email}).`,
   },
   {
     id: "contact-channels",
@@ -468,9 +473,9 @@ export const KNOWLEDGE_CHUNKS: KnowledgeChunk[] = [
     ],
     sceneIds: [0, 5],
     personas: ["client", "recruiter", "developer", "explorer"],
-    url: "mailto:hello@aevionstudio.in",
+    url: STUDIO_CONTACT.emailHref,
     content:
-      "Official verified contact channels: Email hello@aevionstudio.in (primary collaboration button in the bottom dock), Website https://www.aevionstudio.in/, and GitHub https://github.com/SaiVinoth17 (open-source repositories including ASTRA-DEFENSE and LeadForgeAI). Location: Nilgiri Hills (Ooty), India. Note: Licensing contact in the proprietary license also lists hello@aevion.studio. No public phone number, street address, LinkedIn, Instagram, or X/Twitter handle is stored in this repository.",
+      `Official verified contact details (single source of truth): Founder ${STUDIO_CONTACT.founder}, Studio ${STUDIO_CONTACT.studio}, Phone ${STUDIO_CONTACT.phoneDisplay} (${STUDIO_CONTACT.phoneHref}), WhatsApp ${STUDIO_CONTACT.whatsappHref}, Email ${STUDIO_CONTACT.email} (${STUDIO_CONTACT.emailHref}), Website ${STUDIO_CONTACT.website}, GitHub ${STUDIO_CONTACT.github} (ASTRA-DEFENSE, LeadForgeAI). Location: Nilgiri Hills (Ooty), India. No street address, LinkedIn, Instagram, or X/Twitter handle is stored in this repository.`,
   },
   {
     id: "boundaries-unavailable",
@@ -483,10 +488,11 @@ export const KNOWLEDGE_CHUNKS: KnowledgeChunk[] = [
       "duration", "weeks", "months", "delivery", "guarantee", "sla", "warranty",
       "degree", "university", "college", "education", "award", "certification",
       "revenue", "testimonial", "review", "rating", "years of experience", "salary",
+      "address", "linkedin", "instagram", "twitter",
     ],
     personas: ["client", "recruiter", "explorer"],
     content:
-      "Boundary rule: This portfolio does not publish fixed pricing, hourly rates, delivery timelines, SLA guarantees, revenue figures, client testimonials, awards, formal education degrees, certifications, salary expectations, or unlisted clients. Always acknowledge clearly when specific information is not available and invite the visitor to email hello@aevionstudio.in directly.",
+      `Boundary rule: This portfolio does not publish fixed pricing, hourly rates, delivery timelines, SLA guarantees, revenue figures, client testimonials, awards, formal education degrees, certifications, salary expectations, street address, LinkedIn/Instagram/X URLs, or unlisted clients. Always acknowledge clearly when specific information is not available and invite the visitor to contact ${STUDIO_CONTACT.founder} directly at ${STUDIO_CONTACT.email} or ${STUDIO_CONTACT.phoneDisplay}.`,
   },
 ];
 

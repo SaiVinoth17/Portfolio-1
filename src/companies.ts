@@ -9,13 +9,25 @@ export type Project = {
   source?: string;
 };
 
-export const contact = "mailto:hello@aevionstudio.in";
+export const CONTACT = {
+  founder: "Sai Vinoth",
+  studio: "Aevion Studio",
+  phoneDisplay: "+91 7604904217",
+  phoneHref: "tel:+917604904217",
+  whatsappHref: "https://wa.me/917604904217",
+  email: "saivinothdeveloper@gmail.com",
+  emailHref: "mailto:saivinothdeveloper@gmail.com",
+  website: "https://www.aevionstudio.in/",
+  github: "https://github.com/SaiVinoth17",
+} as const;
+
+export const contact = CONTACT.emailHref;
 
 export const projects: Project[] = [
   {
     name: "Aevion Studio",
     roof: [898, 445],
-    description: "Sai Rio’s independent technology studio in the Nilgiri Hills builds software, applied AI systems and immersive websites.",
+    description: "Sai Vinoth’s independent technology studio in the Nilgiri Hills builds software, applied AI systems and immersive websites.",
     tools: ["TypeScript", "React", "Three.js", "GSAP", "Lenis"],
     screenshot: "studio",
     live: "https://www.aevionstudio.in/",

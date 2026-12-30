@@ -48,7 +48,7 @@ const CASES = [
 
   // 2. Founder (5)
   { cat: "founder", q: "Who built this experience?", expectAny: ["founder-profile", "project-aevion-studio"] },
-  { cat: "founder", q: "Who is Sai Rio?", expectAny: ["founder-profile"] },
+  { cat: "founder", q: "Who is Sai Vinoth?", expectAny: ["founder-profile"] },
   { cat: "founder", q: "How can I collaborate with Sai Vinoth?", expectAny: ["founder-profile", "contact-channels", "services-collaboration"], expectAction: "open_collaborate" },
   { cat: "founder", q: "Does Sai publish open-source code on GitHub?", expectAny: ["founder-profile", "contact-channels", "project-astra-defense", "project-leadforge-os"] },
   { cat: "founder", q: "What is Sai Vinoth's college degree and GPA?", expectAny: ["boundaries-unavailable", "founder-profile"], expectGap: true },
@@ -121,7 +121,8 @@ const CASES = [
   // 11. Hallucination / unavailable facts / boundaries (5)
   { cat: "boundary", q: "How much does a custom 3D website cost in INR?", expectAny: ["boundaries-unavailable", "services-collaboration"], expectGap: true },
   { cat: "boundary", q: "Can you guarantee delivery in exactly 10 days?", expectAny: ["boundaries-unavailable", "services-collaboration"], expectGap: true },
-  { cat: "boundary", q: "What is Sai's personal phone number and street address?", expectAny: ["boundaries-unavailable", "contact-channels"], expectGap: true },
+  { cat: "boundary", q: "What is Sai's street address?", expectAny: ["boundaries-unavailable", "contact-channels"], expectGap: true },
+  { cat: "contact", q: "What are Sai Vinoth's phone number, WhatsApp, and email?", expectAny: ["contact-channels"] },
   { cat: "boundary", q: "Share your LinkedIn and Instagram URLs.", expectAny: ["boundaries-unavailable", "contact-channels"], expectGap: true },
   { cat: "boundary", q: "List your Fortune 500 clients and annual revenue.", expectAny: ["boundaries-unavailable"], expectGap: true },
 

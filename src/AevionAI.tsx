@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
-import { buildings, contact } from "./companies";
+import { buildings, CONTACT } from "./companies";
 import { SCENE_META, validateAction, type AllowedAction } from "./aiContext";
 import "./aevion-ai.css";
 
@@ -13,6 +13,7 @@ type Message = {
   projects?: number[];
   action?: AllowedAction | null;
   persona?: string;
+  showContactActions?: boolean;
 };
 
 const STORAGE_KEY = "aevion-ai-session-v1";
@@ -21,7 +22,7 @@ const WELCOME: Message = {
   id: "welcome",
   role: "assistant",
   content:
-    "Ask about Aevion Studio, shipped projects, Aevion Labs concepts, the WebGL architecture behind what you're seeing, or how to collaborate with Sai Rio.",
+    `Ask about Aevion Studio, shipped projects, Aevion Labs concepts, the WebGL architecture behind what you're seeing, or how to collaborate with ${CONTACT.founder}.`,
 };
 
 function findMentionedProjects(text: string): number[] {
@@ -240,6 +241,7 @@ export default function AevionAI({
           suggestions?: string[];
           action?: unknown;
           persona?: string;
+          showContactActions?: boolean;
         };
         const reply = data.reply || "";
         const validAction = validateAction(data.action, buildings.length - 1);
@@ -252,6 +254,7 @@ export default function AevionAI({
                   streaming: false,
                   action: validAction,
                   persona: data.persona,
+                  showContactActions: Boolean(data.showContactActions),
                   projects: findMentionedProjects(reply).filter(
                     (idx) => !(validAction?.type === "open_project" && validAction.projectIndex === idx),
                   ),
@@ -271,6 +274,7 @@ export default function AevionAI({
       let accumulated = "";
       let resolvedAction: AllowedAction | null = null;
       let persona: string | undefined;
+      let showContactActions = false;
 
       while (true) {
         const { value, done } = await reader.read();
@@ -294,10 +298,12 @@ export default function AevionAI({
             suggestions?: string[];
             action?: unknown;
             persona?: string;
+            showContactActions?: boolean;
           };
           if (eventName === "meta") {
             resolvedAction = validateAction(parsed.action, buildings.length - 1);
             persona = parsed.persona;
+            showContactActions = Boolean(parsed.showContactActions);
             if (Array.isArray(parsed.suggestions) && parsed.suggestions.length) {
               setDynamicSuggestions(parsed.suggestions.slice(0, 3));
             }
@@ -320,6 +326,7 @@ export default function AevionAI({
                       streaming: false,
                       action: resolvedAction,
                       persona,
+                      showContactActions,
                       projects: findMentionedProjects(finalText).filter(
                         (idx) =>
                           !(resolvedAction?.type === "open_project" && resolvedAction.projectIndex === idx),
@@ -341,6 +348,7 @@ export default function AevionAI({
                 streaming: false,
                 action: resolvedAction,
                 persona,
+                showContactActions,
                 projects: findMentionedProjects(accumulated).filter(
                   (idx) =>
                     !(resolvedAction?.type === "open_project" && resolvedAction.projectIndex === idx),
@@ -451,22 +459,21 @@ export default function AevionAI({
                 {m.streaming && <span className="aevion-ai__caret" aria-hidden="true" />}
               </p>
             )}
-            {!m.streaming && (m.action || (m.projects && m.projects.length > 0) || m.persona === "client") && (
+            {!m.streaming &&
+              (m.action ||
+                (m.projects && m.projects.length > 0) ||
+                m.showContactActions ||
+                m.persona === "client") && (
               <div className="aevion-ai__links">
-                {m.action &&
-                  (m.action.type === "open_collaborate" ? (
-                    <a className="is-cta" href={contact}>
-                      {m.action.label}
-                    </a>
-                  ) : (
-                    <button
-                      type="button"
-                      className="is-primary"
-                      onClick={() => runAction(m.action!)}
-                    >
-                      {m.action.label}
-                    </button>
-                  ))}
+                {m.action && m.action.type !== "open_collaborate" && (
+                  <button
+                    type="button"
+                    className="is-primary"
+                    onClick={() => runAction(m.action!)}
+                  >
+                    {m.action.label}
+                  </button>
+                )}
                 {m.projects?.map((idx) => (
                   <button
                     key={idx}
@@ -476,10 +483,25 @@ export default function AevionAI({
                     Open {buildings[idx].name} ↗
                   </button>
                 ))}
-                {m.persona === "client" && m.action?.type !== "open_collaborate" && (
-                  <a className="is-cta" href={contact}>
-                    Let's Collaborate →
-                  </a>
+                {(m.showContactActions ||
+                  m.persona === "client" ||
+                  m.action?.type === "open_collaborate") && (
+                  <>
+                    <a className="is-cta" href={CONTACT.phoneHref}>
+                      Call ↗
+                    </a>
+                    <a
+                      className="is-cta"
+                      href={CONTACT.whatsappHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      WhatsApp ↗
+                    </a>
+                    <a className="is-cta" href={CONTACT.emailHref}>
+                      Email ↗
+                    </a>
+                  </>
                 )}
               </div>
             )}
@@ -490,7 +512,11 @@ export default function AevionAI({
                     Retry
                   </button>
                 )}
-                <a href={contact}>Email Studio ↗</a>
+                <a href={CONTACT.phoneHref}>Call ↗</a>
+                <a href={CONTACT.whatsappHref} target="_blank" rel="noopener noreferrer">
+                  WhatsApp ↗
+                </a>
+                <a href={CONTACT.emailHref}>Email ↗</a>
               </div>
             )}
           </div>

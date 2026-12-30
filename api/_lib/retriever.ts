@@ -50,7 +50,7 @@ const SYNONYMS: Record<string, string[]> = {
 const GAP_PATTERNS = [
   /\b(price|pricing|cost|how much|rate|quote|fee|inr|usd|budget|rupees?|dollars?|salary|stipend)\b/i,
   /\b(timeline|deadline|how long|delivery date|turnaround|sla|guarantee|warranty)\b/i,
-  /\b(phone|mobile|call me|street address|postal|pin code|whatsapp number)\b/i,
+  /\b(street address|postal|pin code)\b/i,
   /\b(linkedin|instagram|twitter|x\.com|facebook|youtube|discord)\b/i,
   /\b(degree|university|college|gpa|cgpa|school|certification|certified|years of (\w+\s+)?experience|(previous|past|former)\s+(compan(y|ies)|employers?|jobs?|roles?)|employed|fortune 500|awards?|revenue|funding|investors?|clients? list)\b/i,
 ];
