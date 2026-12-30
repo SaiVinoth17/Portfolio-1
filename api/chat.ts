@@ -413,6 +413,21 @@ export async function POST(request: Request): Promise<Response> {
   const decisionModel = process.env.NVIDIA_DECISION_MODEL || "nvidia/nemotron-3.5-decision-8b";
   const chatModel = process.env.NVIDIA_CHAT_MODEL || "nvidia/nemotron-3.5-lightning-30b-a3b";
 
+  // Disable external NVIDIA trial-key inference in production unless explicitly
+  // approved for commercial/production usage via NVIDIA_PRODUCTION_APPROVED=true.
+  const isProd = process.env.VERCEL_ENV === "production";
+  const prodApproved = process.env.NVIDIA_PRODUCTION_APPROVED === "true";
+  if (isProd && !prodApproved) {
+    return Response.json(
+      {
+        error: `Live AI inference is temporarily paused pending commercial provider configuration. You can reach ${STUDIO_CONTACT.founder} directly below via Call, WhatsApp, or Email.`,
+        showContactActions: true,
+        complianceMode: "paused",
+      },
+      { status: 503, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
   if (!apiKey) {
     console.error("[api/chat] Missing NVIDIA_API_KEY environment variable.", {
       hasProcess: typeof process !== "undefined",

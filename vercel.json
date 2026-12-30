@@ -12,12 +12,43 @@
       ]
     },
     {
-      "source": "/reference/(.*)",
+      "source": "/reference/vendor/(.*)",
       "headers": [
-        { "key": "Cache-Control", "value": "public, max-age=86400" },
+        { "key": "Cache-Control", "value": "public, max-age=2592000, immutable" },
+        { "key": "Access-Control-Allow-Origin", "value": "*" }
+      ]
+    },
+    {
+      "source": "/reference/assets/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=604800, stale-while-revalidate=86400" },
         { "key": "Access-Control-Allow-Origin", "value": "*" },
         { "key": "Access-Control-Expose-Headers", "value": "Accept-Ranges, Content-Length, Content-Range, ETag" }
       ]
+    },
+    {
+      "source": "/reference/(.*)\\.ktx2",
+      "headers": [{ "key": "Content-Type", "value": "image/ktx2" }]
+    },
+    {
+      "source": "/reference/(.*)\\.glb",
+      "headers": [{ "key": "Content-Type", "value": "model/gltf-binary" }]
+    },
+    {
+      "source": "/reference/(.*)\\.wasm",
+      "headers": [{ "key": "Content-Type", "value": "application/wasm" }]
+    },
+    {
+      "source": "/reference/(.*)\\.otf",
+      "headers": [{ "key": "Content-Type", "value": "font/otf" }]
+    },
+    {
+      "source": "/reference/(.*)\\.mp3",
+      "headers": [{ "key": "Content-Type", "value": "audio/mpeg" }]
+    },
+    {
+      "source": "/api/(.*)",
+      "headers": [{ "key": "Cache-Control", "value": "no-store" }]
     },
     {
       "source": "/projects/(.*)",
