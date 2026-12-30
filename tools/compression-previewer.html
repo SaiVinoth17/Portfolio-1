@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Aevion Texture &amp; Compression Previewer (Local Tool)</title>
+    <style>
+      :root { color-scheme: dark; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+      body { margin: 0; background: #0c1210; color: #e6f2ed; }
+      header { padding: 14px 20px; border-bottom: 1px solid #1e2d27; display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+      h1 { font-size: 14px; margin: 0; color: #7ef0a8; letter-spacing: 0.04em; }
+      .controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; font-size: 12px; }
+      label { display: inline-flex; gap: 6px; align-items: center; background: #14201c; border: 1px solid #263932; padding: 6px 10px; border-radius: 6px; cursor: pointer; }
+      input[type="range"] { width: 120px; }
+      button { background: #193027; color: #d8f8e6; border: 1px solid #2f5c49; padding: 6px 10px; border-radius: 6px; cursor: pointer; font: inherit; }
+      button.active { background: #266045; border-color: #7ef0a8; }
+      main { display: grid; grid-template-columns: 1fr 290px; height: calc(100vh - 60px); }
+      .stage { position: relative; overflow: hidden; display: grid; place-items: center; background: repeating-conic-gradient(#121916 0% 25%, #17211d 0% 50%) 50% / 24px 24px; }
+      canvas { image-rendering: pixelated; box-shadow: 0 12px 48px rgba(0,0,0,0.5); }
+      aside { border-left: 1px solid #1e2d27; padding: 16px; font-size: 12px; overflow: auto; }
+      .stat { margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid #1a2822; }
+      .stat b { display: block; color: #8adbb0; margin-bottom: 4px; }
+      .muted { color: #869e94; line-height: 1.5; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>AEVION // COMPRESSION PREVIEWER</h1>
+      <div class="controls">
+        <label>Original <input id="orig" type="file" accept="image/*,.webp,.png,.jpg" /></label>
+        <label>Compressed <input id="comp" type="file" accept="image/*,.webp,.png,.jpg" /></label>
+        <label>Split <input id="split" type="range" min="0" max="100" value="50" /></label>
+        <label>Zoom <input id="zoom" type="range" min="1" max="8" step="0.5" value="1" /><span id="zoomVal">1x</span></label>
+        <button id="modeSplit" class="active">Split Wipe</button>
+        <button id="modeDiff">Diff ×4</button>
+      </div>
+    </header>
+    <main>
+      <div class="stage"><canvas id="cv" width="1024" height="512"></canvas></div>
+      <aside>
+        <div class="stat"><b>Original</b><div id="origStats" class="muted">Drop or select an image (e.g. tools/sources/ao/*.webp)</div></div>
+        <div class="stat"><b>Compressed</b><div id="compStats" class="muted">Drop or select a decoded PNG/WebP candidate</div></div>
+        <div class="stat"><b>Quality Metrics</b><div id="diffStats" class="muted">—</div></div>
+        <div class="stat">
+          <b>GPU VRAM Formula</b>
+          <div class="muted">
+            RGBA8: W×H×4 B (uncompressed)<br />
+            ETC1S/BC1: W×H×0.5 B<br />
+            UASTC/BC7: W×H×1.0 B<br />
+            Mipmaps: ×1.333
+          </div>
+        </div>
+        <p class="muted">Local developer utility only (not shipped in <code>public/</code>). Compare original artwork against transcoded KTX2/ETC1S dumps before updating production atlases.</p>
+      </aside>
+    </main>
+    <script>
+      const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+      const origInput = document.getElementById("orig"), compInput = document.getElementById("comp");
+      const splitEl = document.getElementById("split"), zoomEl = document.getElementById("zoom"), zoomVal = document.getElementById("zoomVal");
+      let origImg = null, compImg = null, origSize = 0, compSize = 0, mode = "split";
+
+      async function loadImage(file) {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.src = url;
+        await img.decode();
+        URL.revokeObjectURL(url);
+        return img;
+      }
+
+      const fmt = (n) => `${(n / 1024).toFixed(1)} KB`;
+      const vram = (w, h, bpp) => `${((w * h * bpp) / 1048576).toFixed(2)} MB`;
+
+      function draw() {
+        const z = Number(zoomEl.value);
+        zoomVal.textContent = z + "x";
+        const base = origImg || compImg;
+        if (!base) return;
+        const w = base.naturalWidth, h = base.naturalHeight;
+        cv.width = w; cv.height = h;
+        cv.style.width = Math.min(window.innerWidth - 340, w) * z + "px";
+        cv.style.height = "auto";
+        ctx.clearRect(0, 0, w, h);
+
+        if (mode === "diff" && origImg && compImg) {
+          const a = document.createElement("canvas"), b = document.createElement("canvas");
+          a.width = b.width = w; a.height = b.height = h;
+          const ca = a.getContext("2d"), cb = b.getContext("2d");
+          ca.drawImage(origImg, 0, 0, w, h);
+          cb.drawImage(compImg, 0, 0, w, h);
+          const da = ca.getImageData(0, 0, w, h), db = cb.getImageData(0, 0, w, h);
+          const out = ctx.createImageData(w, h);
+          let mse = 0, maxErr = 0;
+          for (let i = 0; i < da.data.length; i += 4) {
+            const dr = Math.abs(da.data[i] - db.data[i]);
+            const dg = Math.abs(da.data[i + 1] - db.data[i + 1]);
+            const dbv = Math.abs(da.data[i + 2] - db.data[i + 2]);
+            mse += (dr * dr + dg * dg + dbv * dbv) / 3;
+            maxErr = Math.max(maxErr, dr, dg, dbv);
+            out.data[i] = Math.min(255, dr * 4);
+            out.data[i + 1] = Math.min(255, dg * 4);
+            out.data[i + 2] = Math.min(255, dbv * 4);
+            out.data[i + 3] = 255;
+          }
+          ctx.putImageData(out, 0, 0);
+          mse /= w * h;
+          const psnr = mse === 0 ? Infinity : 10 * Math.log10((255 * 255) / mse);
+          document.getElementById("diffStats").textContent =
+            `PSNR: ${psnr === Infinity ? "∞ (lossless)" : psnr.toFixed(2) + " dB"} | Max Δ: ${maxErr}/255 | Ratio: ${compSize && origSize ? (origSize / compSize).toFixed(2) + "x" : "—"}`;
+          return;
+        }
+
+        if (origImg) ctx.drawImage(origImg, 0, 0, w, h);
+        if (compImg) {
+          const sx = Math.floor((Number(splitEl.value) / 100) * w);
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(sx, 0, w - sx, h);
+          ctx.clip();
+          ctx.drawImage(compImg, 0, 0, w, h);
+          ctx.restore();
+          ctx.fillStyle = "#7ef0a8";
+          ctx.fillRect(sx - 1, 0, 2, h);
+        }
+      }
+
+      origInput.onchange = async () => {
+        const f = origInput.files[0]; if (!f) return;
+        origImg = await loadImage(f); origSize = f.size;
+        document.getElementById("origStats").textContent =
+          `${f.name} · ${origImg.naturalWidth}×${origImg.naturalHeight} · ${fmt(f.size)} · RGBA8 VRAM ${vram(origImg.naturalWidth, origImg.naturalHeight, 4)}`;
+        draw();
+      };
+      compInput.onchange = async () => {
+        const f = compInput.files[0]; if (!f) return;
+        compImg = await loadImage(f); compSize = f.size;
+        document.getElementById("compStats").textContent =
+          `${f.name} · ${compImg.naturalWidth}×${compImg.naturalHeight} · ${fmt(f.size)} · BC1/ETC1S ${vram(compImg.naturalWidth, compImg.naturalHeight, 0.5)} · UASTC/BC7 ${vram(compImg.naturalWidth, compImg.naturalHeight, 1)}`;
+        draw();
+      };
+      splitEl.oninput = zoomEl.oninput = draw;
+      document.getElementById("modeSplit").onclick = (e) => { mode = "split"; e.target.classList.add("active"); document.getElementById("modeDiff").classList.remove("active"); draw(); };
+      document.getElementById("modeDiff").onclick = (e) => { mode = "diff"; e.target.classList.add("active"); document.getElementById("modeSplit").classList.remove("active"); draw(); };
+    </script>
+  </body>
+</html>
