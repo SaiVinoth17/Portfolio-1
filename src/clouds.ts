@@ -88,7 +88,15 @@ export function makeClouds(
       vertexShader:
         "attribute float aOpacity;varying float alpha;varying vec2 vUv;void main(){alpha=aOpacity;vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);if(alpha<.001)gl_Position=vec4(2.,2.,2.,1.);}",
       fragmentShader:
-        "uniform sampler2D atlas;uniform vec4 rect;varying float alpha;varying vec2 vUv;void main(){vec4 c=texture2D(atlas,rect.xy+vUv*rect.zw);gl_FragColor=vec4(pow(c.rgb,vec3(2.2)),c.a*alpha);}",
+        `uniform sampler2D atlas;
+         uniform vec4 rect;
+         varying float alpha;
+         varying vec2 vUv;
+         void main(){
+           vec4 c=texture2D(atlas,rect.xy+vUv*rect.zw);
+           vec3 light=mix(vec3(.64,.78,.88),vec3(1.,.99,.96),smoothstep(.15,.94,vUv.y));
+           gl_FragColor=vec4(pow(c.rgb,vec3(2.2))*light,c.a*alpha);
+         }`,
     });
     const mesh = new T.InstancedMesh(geo, mat, batch.length);
     mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
@@ -125,7 +133,7 @@ export function makeClouds(
         const v = tangent * Math.max(0.5, -z),
           h = v * camera.aspect;
         const alpha =
-          (1 - 0.59 * clamp((u - 0.5) / 0.33)) *
+          (1 - 0.74 * clamp((u - 0.40) / 0.38)) *
           fade *
           clamp((-z - 0.3) / 1.7) *
           clamp((z + 62) / 52) *

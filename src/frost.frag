@@ -45,11 +45,17 @@ uniform sampler2D tDiffuse;
     vec2 iceNorm = uHasIceNormal > 0.5
       ? texture2D(uIceNormalTxt, ratioUv).rg * 2.0 - 1.0 - uNormalBias
       : vec2(0.0);
-    vec2 disp = iceNorm * uDisplacement * iceDensity * clearMask * freezeMask * meltMask;
+    vec2 disp = iceNorm * vec2(1.0 / uAspect, 1.0) * uDisplacement * iceDensity * clearMask * freezeMask * meltMask;
     vec4 scene = texture2D(tDiffuse, vUv + disp);
     float centerWhite = 1.0 - smoothstep(uCenterWhite - 0.7, uCenterWhite, meltDist);
     scene.rgb = mix(scene.rgb, vec3(1.0), centerWhite);
-    vec3 frostBase  = frostTex.rgb * uLightIntensity;
+    // Light the same microfacets responsible for bending the image.
+    vec3 normal = normalize(vec3(iceNorm, 1.0));
+    vec3 key = normalize(vec3(0.55, 0.76, 0.62));
+    float diffuse = max(dot(normal, key), 0.0);
+    float glint = pow(max(dot(normal, normalize(key + vec3(0.,0.,1.))), 0.), 32.);
+    vec3 frostBase = frostTex.rgb * uLightIntensity * (0.64 + 0.62 * diffuse);
+    frostBase += vec3(0.75,0.93,1.) * glint * iceDensity * 0.36;
     vec3 frostColor = mix(scene.rgb, frostBase, 0.3);
     float frostAlpha = uOpacity * (1.0 - cleared);
     float edgeZone  = smoothstep(0.5, 0.7, cleared) * (1.0 - smoothstep(0.7, 0.95, cleared));

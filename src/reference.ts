@@ -720,7 +720,12 @@ export function production(gl: T.WebGLRenderer) {
           vec2 lightUV=(vec2(facing,n.y*.5+.5)*127.+.5)/128.;
           vec4 light=texture2D(irradiance,lightUV);
           float ao=texture2D(occlusion,origin+clamp(surface,0.,1.)*(504./1024.)).r;
-          gl_FragColor=vec4(mix(pigment*(light.rgb*ao+light.a*key),vec3(1.),.87),1.);
+          // Tint the stock before lighting so even pale folds retain their shadows.
+          vec3 stock=mix(vec3(1.),pigment,.46);
+          // Cloud bounce fills recesses that the directional probe cannot see.
+          vec3 bounce=vec3(.40,.47,.53)*(.9-.1*n.y);
+          vec3 diffuse=mix(bounce,light.rgb,ao)+light.a*key*mix(.45,1.,ao);
+          gl_FragColor=vec4(stock*diffuse,1.);
         }`,
     });
     model(4, "origami/" + name, mat, (root, scrub) => {
@@ -757,6 +762,7 @@ export function production(gl: T.WebGLRenderer) {
     .map(([x, y]) => [x / 1800, 1 - y / 900]);
   const mapState = { x: 0, y: 0, zoom: 1.12 };
   const panTarget = vec();
+  let lastCityFrame = 0;
   const clearTrail = () => {
     ink.clearRect(0, 0, 768, 512);
     trace.needsUpdate = true;
@@ -811,10 +817,12 @@ export function production(gl: T.WebGLRenderer) {
       gardenU.uViewportAspect.value = Math.min(2, aspect);
       gardenU.uProgress.value = smooth(g, 0.34, 0.66);
       gardenU.uGardenWhitewash.value =
-        0.07 + 0.72 * (1 - smooth(g, 0.44, 0.77));
+        0.035 + 0.755 * (1 - smooth(g, 0.44, 0.77));
     }
     if (index >= 4) (index === 4 ? aerial : city).clock.value = time;
     if (index === 5) {
+      const frames = Math.min(0.1, time - lastCityFrame) * 60;
+      lastCityFrame = time;
       city.aspect.value = aspect;
       city.zoom.value =
         p < 4.8
@@ -822,9 +830,12 @@ export function production(gl: T.WebGLRenderer) {
           : T.MathUtils.lerp(
               city.zoom.value,
               mapState.zoom + 1.4 * (1 - smooth(p, 4.8, 5)),
-              0.12,
+              1 - Math.pow(0.88, frames),
             );
-      city.pan.value.lerp(panTarget.set(mapState.x, mapState.y), 0.15);
+      city.pan.value.lerp(
+        panTarget.set(mapState.x, mapState.y),
+        1 - Math.pow(0.85, frames),
+      );
       const w = Math.min(1, aspect / 2) / city.zoom.value,
         h = Math.min(1, 2 / aspect) / city.zoom.value;
       pins.forEach((pin, j) => {

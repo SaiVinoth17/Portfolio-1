@@ -1,4 +1,4 @@
-precision mediump float;
+precision highp float;
     uniform sampler2D tDiffuse;
     uniform sampler2D uTextureA;
     uniform sampler2D uTextureB;
