@@ -18,6 +18,7 @@ import { buildings, projects, labs, contact } from "./companies";
 import "./zero.css";
 gsap.registerPlugin(ScrollTrigger);
 const World = lazy(() => import("./World"));
+const AevionAI = lazy(() => import("./AevionAI"));
 function ProjectDetails({ project }: { project: (typeof buildings)[number] }) {
   if ("concept" in project) {
     return (
@@ -73,15 +74,26 @@ function App() {
   const [panel, open] = useState(-2);
   const [ready, setReady] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
+  const [aiMounted, setAiMounted] = useState(false);
   const [found, find] = useState<number[]>([]);
   const scroll = useRef<ReturnType<typeof direct> | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
+  const aiButtonRef = useRef<HTMLButtonElement>(null);
+  const aiOpenRef = useRef(false);
   const project = buildings[panel];
   const points = useRef<number[][]>([]);
+  aiOpenRef.current = aiOpen;
   useEffect(() => {
     const loaded = () => setReady(true);
     const close = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMenu(false);
+      if (e.key === "Escape") {
+        setMenu(false);
+        if (aiOpenRef.current) {
+          setAiOpen(false);
+          aiButtonRef.current?.focus({ preventScroll: true });
+        }
+      }
     };
     window.addEventListener("worldready", loaded);
     window.addEventListener("keydown", close);
@@ -92,6 +104,7 @@ function App() {
   }, []);
   useEffect(() => {
     if (project) {
+      setAiOpen(false);
       dialog.current?.showModal();
       scroll.current?.stop();
     } else {
@@ -101,7 +114,10 @@ function App() {
   }, [project]);
   useLayoutEffect(() => {
     if (!immersive) return;
-    const controls = direct(setActive, () => !!dialog.current?.open);
+    const controls = direct(
+      setActive,
+      () => !!dialog.current?.open || aiOpenRef.current,
+    );
     scroll.current = controls;
     return () => {
       controls.dispose();
@@ -174,7 +190,10 @@ function App() {
   return (
     <main
       className={"journey era-" + active + (ready ? " ready" : "")}
-      onClick={() => setMenu(false)}
+      onClick={() => {
+        setMenu(false);
+        setAiOpen(false);
+      }}
     >
       <Suspense fallback={null}>
         <World fail={() => enable(false)} />
@@ -331,11 +350,21 @@ function App() {
         </div>
         <div className="bar">
           <button
-            aria-label="Return to start"
+            ref={aiButtonRef}
+            type="button"
+            aria-label={aiOpen ? "Close Aevion AI" : "Ask Aevion AI"}
+            aria-expanded={aiOpen}
+            aria-controls="aevion-ai-panel"
+            data-tooltip="Ask Aevion AI"
             className="reset"
-            onClick={() => scroll.current?.restart()}
+            onClick={(e) => {
+              e.stopPropagation();
+              setMenu(false);
+              if (!aiOpen) setAiMounted(true);
+              setAiOpen((v) => !v);
+            }}
           >
-            <img src="/projects/mark.png" alt="Aevion Studio" />
+            <img src="/projects/mark.png" alt="Aevion AI" />
           </button>
           <a className="beta" href={contact}>
             Let's Collaborate
@@ -346,12 +375,31 @@ function App() {
             className="menu"
             onClick={(e) => {
               e.stopPropagation();
+              setAiOpen(false);
               setMenu(!menu);
             }}
           >
             ☰
           </button>
         </div>
+        {aiMounted && (
+          <Suspense fallback={null}>
+            <AevionAI
+              open={aiOpen}
+              onClose={() => {
+                setAiOpen(false);
+                aiButtonRef.current?.focus({ preventScroll: true });
+              }}
+              onOpenProject={(idx) => {
+                setAiOpen(false);
+                open(idx);
+              }}
+              onExited={() => {
+                if (!aiOpenRef.current) setAiMounted(false);
+              }}
+            />
+          </Suspense>
+        )}
         {menu && (
           <nav aria-label="Projects" data-lenis-prevent>
             <button onClick={() => scroll.current?.restart()}>Return to start</button>
