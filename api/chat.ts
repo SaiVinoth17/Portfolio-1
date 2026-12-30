@@ -1,12 +1,9 @@
 // Vercel Node.js Serverless Function (Fluid Compute default — do not use Edge runtime).
 // Uses server-side NVIDIA_API_KEY only; never expose credentials to client code.
 
-const env: Record<string, string | undefined> =
-  (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env ?? {};
+declare const process: { env: Record<string, string | undefined> };
 
 const NVIDIA_BASE = "https://integrate.api.nvidia.com/v1";
-const DECISION_MODEL = env.NVIDIA_DECISION_MODEL || "nvidia/nemotron-3.5-decision-8b";
-const CHAT_MODEL = env.NVIDIA_CHAT_MODEL || "nvidia/nemotron-3.5-lightning-30b-a3b";
 
 const ALLOWED_ORIGINS = new Set([
   "https://www.aevionstudio.in",
@@ -100,7 +97,11 @@ function stripReasoning(text: string): string {
   return text.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
 }
 
-async function runDecisionCheck(latestUserMessage: string, apiKey: string): Promise<DecisionResult> {
+async function runDecisionCheck(
+  latestUserMessage: string,
+  apiKey: string,
+  decisionModel: string,
+): Promise<DecisionResult> {
   try {
     const res = await fetch(`${NVIDIA_BASE}/systemone`, {
       method: "POST",
@@ -109,7 +110,7 @@ async function runDecisionCheck(latestUserMessage: string, apiKey: string): Prom
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: DECISION_MODEL,
+        model: decisionModel,
         state: `Portfolio visitor message for Aevion Studio: "${latestUserMessage.slice(0, 500)}"`,
         questions: {
           safe_to_answer: {
@@ -160,9 +161,15 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ error: "Origin not allowed." }, { status: 403 });
   }
 
-  const apiKey = env.NVIDIA_API_KEY;
+  const apiKey = process.env.NVIDIA_API_KEY?.trim();
+  const decisionModel = process.env.NVIDIA_DECISION_MODEL || "nvidia/nemotron-3.5-decision-8b";
+  const chatModel = process.env.NVIDIA_CHAT_MODEL || "nvidia/nemotron-3.5-lightning-30b-a3b";
   if (!apiKey) {
-    console.error("[api/chat] Missing NVIDIA_API_KEY environment variable.");
+    console.error("[api/chat] Missing NVIDIA_API_KEY environment variable.", {
+      hasProcess: typeof process !== "undefined",
+      hasNvidiaKey: "NVIDIA_API_KEY" in (process?.env ?? {}),
+      nvidiaKeys: Object.keys(process?.env ?? {}).filter((k) => k.includes("NVIDIA")),
+    });
     return Response.json(
       { error: "Aevion AI is temporarily unavailable. Please email hello@aevionstudio.in." },
       { status: 503, headers: { "Cache-Control": "no-store" } },
@@ -182,7 +189,7 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ error: "Please enter a message." }, { status: 400 });
   }
 
-  const decision = await runDecisionCheck(lastUser.content, apiKey);
+  const decision = await runDecisionCheck(lastUser.content, apiKey, decisionModel);
   if (!decision.safe) {
     return Response.json(
       {
@@ -190,7 +197,7 @@ export async function POST(request: Request): Promise<Response> {
           "I'm here to help you explore Aevion Studio's projects, labs concepts, and collaboration options. Feel free to ask about our work or reach out at hello@aevionstudio.in.",
         intent: "guarded",
         suggestions: INTENT_SUGGESTIONS.general,
-        model: DECISION_MODEL,
+        model: decisionModel,
         guarded: true,
       },
       { headers: { "Cache-Control": "no-store" } },
@@ -207,7 +214,7 @@ export async function POST(request: Request): Promise<Response> {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: CHAT_MODEL,
+        model: chatModel,
         messages: [
           { role: "system", content: `${SYSTEM_PROMPT}\n\n${contextHint}` },
           ...messages,
@@ -248,7 +255,7 @@ export async function POST(request: Request): Promise<Response> {
         reply,
         intent: decision.intent,
         suggestions: INTENT_SUGGESTIONS[decision.intent] ?? INTENT_SUGGESTIONS.general,
-        model: payload.model || CHAT_MODEL,
+        model: payload.model || chatModel,
         guarded: false,
       },
       { headers: { "Cache-Control": "no-store" } },
