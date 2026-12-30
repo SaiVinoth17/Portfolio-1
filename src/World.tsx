@@ -1,7 +1,7 @@
 import { frameBudget } from "./stream";
 import * as T from "three";
 import { useEffect, useRef } from "react";
-import { production, quad } from "./reference";
+import { cityZoom, production, quad } from "./reference";
 import { travel } from "./path";
 
 import downsample from "./down.frag?raw";
@@ -168,7 +168,7 @@ function build(el: HTMLDivElement, { fail, onProgress }: WorldProps) {
   );
   window.addEventListener(
     "cityreset",
-    () => Object.assign(reel.mapState, { x: 0, y: 0, zoom: 1.12 }),
+    () => Object.assign(reel.mapState, { x: 0, y: 0, zoom: cityZoom }),
     options,
   );
   let previous = 0;

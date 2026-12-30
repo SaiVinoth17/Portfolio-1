@@ -32,13 +32,22 @@ void main(){
    flash=smoothstep(.45,.85,t)*(1.-smoothstep(.86,1.,t));
    blend=smoothstep(.78,.99,t);
  }
- vec3 color=texture2D(fromScene,a).rgb;
+ vec4 source=texture2D(fromScene,a);
+ vec3 color=source.rgb;
+ // The refraction pass leaves near shards and their print in focus.
+ if(z>=1.66 && z<2.4){
+   float glassFocus=smoothstep(1.66,1.76,z)*(1.-smoothstep(2.32,2.4,z));
+   float defocus=mix(smoothstep(.12,.54,d),.03,source.a);
+   blur=mix(blur,defocus,glassFocus);
+ }
  if(t>0.)color=mix(color,texture2D(toScene,b).rgb,blend);
  // The pyramid follows the outgoing shot. Ease focus back in on the
  // incoming side of the cut so switching its source never pops.
  float focus=1.;
  if(stage==1.) focus=1.-smoothstep(1.34,1.59,z)+smoothstep(1.66,1.82,z);
- if(stage==2.) focus=1.-smoothstep(2.4,2.6,z)+smoothstep(2.6,2.76,z);
+ if(stage==2. && z<2.6) focus=1.-smoothstep(2.4,2.6,z);
+ float paperFocus=smoothstep(2.60,2.67,z)*(1.-smoothstep(3.13,3.18,z));
+ blur=mix(blur,smoothstep(.19,.56,d),paperFocus);
  color=mix(color,texture2D(blurred,a).rgb,blur*focus);
  // The engraved oval opens onto the reaching hand before the notes ignite.
  if(z>2.45 && z<2.69){
@@ -49,7 +58,15 @@ void main(){
    // Fade the outgoing blur before the render target swaps at 2.6.
    float surround=1.-smoothstep(2.52,2.6,z)+smoothstep(2.6,2.69,z);
    color=mix(color,texture2D(blurred,a).rgb,reveal*.88*surround);
-   engraving+=vec3(.63,.36,.12)*exp(-260.*dot(p,p));
+   // Keep the hand legible while the engraved frame falls out of focus.
+   float edge=smoothstep(.16,.42,oval);
+   vec3 border=vec3(0.);
+   for(int i=0;i<8;i++){
+     float angle=float(i)*2.39996;
+     vec2 tap=vec2(cos(angle),sin(angle))*sqrt(float(i)+.5)*.012;
+     border+=texture2D(portrait,clamp(uv+tap,0.,1.)).rgb;
+   }
+   engraving=mix(engraving,pow(border*.125,vec3(2.2)),edge);
    color=mix(color,engraving,reveal*(1.-smoothstep(.48,.57,oval)));
  }
  if(soft>0.){
@@ -83,10 +100,12 @@ void main(){
  color=mix(color,vec3(.83,.94,.92),.39*mist);
  float crimson=smoothstep(1.45,1.66,z)*(1.-smoothstep(2.4,2.6,z));
  color*=1.-(.12+.49*crimson)*dot(q,q)*(1.-flash);
- color*=1.-vec3(.04,.24,.22)*crimson;
+ color*=1.-vec3(.06,.12,.08)*crimson;
  color+=vec3(.038,.006,.003)*crimson*exp(-9.*d*d);
  float luma=clamp(dot(color,vec3(.2126,.7152,.0722)),0.,1.);
- float grain=.008+(.026+.015*crimson)*4.*luma*(1.-luma);
+ float grain=.008+.026*4.*luma*(1.-luma);
+ float film=smoothstep(1.5,1.66,z)*(1.-smoothstep(3.34,3.66,z));
+ grain+=film*(.115+.085*crimson)*(1.-smoothstep(.68,.98,luma));
  color+=(hash(gl_FragCoord.xy+floor(tick*18.))-.5)*grain*(1.-flash);
  gl_FragColor=vec4(color,1.);
 }

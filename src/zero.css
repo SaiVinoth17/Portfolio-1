@@ -433,6 +433,20 @@ nav > *:hover {
   border: 1px solid #fffa;
   border-radius: 50%;
 }
+.era-3 .hotspot {
+  font: 20px/1 Mono, monospace;
+  padding-left: 170px;
+}
+.era-3 .hotspot:before {
+  width: 64px;
+  height: 64px;
+  border: 11px solid white;
+  box-shadow: 0 0 16px white, inset 0 0 14px white;
+  filter: blur(3px);
+}
+.era-3 .hotspot svg {
+  width: 90px;
+}
 .hotspot svg {
   position: absolute;
   left: 50%;
@@ -450,9 +464,21 @@ nav > *:hover {
 .hotspot {
   -webkit-touch-callout: none;
 }
+.era-5 .world {
+  clip-path: inset(var(--map-inset, 0px) round calc(var(--map-inset, 0px) * 3.2));
+}
+.journey.era-5 {
+  background: white;
+}
+.stick,
+.city-tools button {
+  background: #7775;
+  backdrop-filter: blur(16px);
+  box-shadow: inset 0 1px 4px #fff6, 0 3px 12px #1112;
+}
 .stick {
-  bottom: 22px;
-  left: 24px;
+  bottom: 42px;
+  left: 54px;
   translate: none;
   width: 100px;
   height: 100px;
@@ -671,6 +697,7 @@ article a + a {
 }
 @media (max-width: 680px) {
   .stick {
+    left: 24px;
     bottom: 132px;
     width: 66px;
     height: 66px;

@@ -240,6 +240,10 @@ export function direct(update: (i: number) => void, modal: () => boolean) {
       buttons.forEach((b) => (b.tabIndex = active === 0 ? 0 : -1));
       prev = active;
     }
+    if (p >= 4.5) {
+      const inset = gsap.utils.clamp(0, 1, (p - 4.8) / .2);
+      hero.parentElement?.style.setProperty("--map-inset", 10 * inset + "px");
+    }
     indicator.style.backgroundPositionX = -unit * 1.5 + "px";
     hero.style.visibility = p > 0.28 ? "hidden" : "visible";
     hero.style.pointerEvents = p > 0.16 ? "none" : "auto";

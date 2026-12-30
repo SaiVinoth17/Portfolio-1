@@ -61,6 +61,7 @@ export function quad(scene: T.Scene, mat: T.ShaderMaterial) {
   scene.add(mesh);
   return mat.uniforms;
 }
+export const cityZoom = 1.52;
 export function production(gl: T.WebGLRenderer, onProgress: (value: number) => void) {
   const draco = new DRACOLoader()
     .setDecoderPath({
@@ -258,16 +259,10 @@ export function production(gl: T.WebGLRenderer, onProgress: (value: number) => v
         0.3 * Math.max(pressure, smooth(p, 1.34, 1.54))
       );
     }
-    const gate = T.MathUtils.clamp((p - 1.49) / 0.17, 0, 1);
-    const handStart = 4.73333333 / 16.33333333;
-    if (p < 1.66)
-      return (gate < 0.3 ? gate : 1 - (1 - gate) ** 2 / 0.7) * handStart;
-    return (
-      handStart +
-      0.9 *
-        (1 - handStart) *
-        T.MathUtils.clamp(p < 2 ? (p - 1.66) / 0.68 : 0.5 + (p - 2) / 0.8, 0, 1)
-    );
+    // Enter on the fingertip close-up and pull back as the shards rise.
+    if (p < 1.66) return .03 * smooth(p, 1.49, 1.66);
+    if (p < 2) return T.MathUtils.lerp(.03, .61, (p - 1.66) / .34);
+    return T.MathUtils.lerp(.61, .929, unit((p - 2) / .4));
   };
   let lastRig = -1;
   const rigPhase = [0, 0, 0];
@@ -630,16 +625,16 @@ export function production(gl: T.WebGLRenderer, onProgress: (value: number) => v
       return mix(texture2D(surface, uv).rgb, decal.rgb, decal.a);
     }
     uniform float clock;
-    vec3 illuminate(vec3 c, vec2 uv){
+    vec3 illuminate(vec3 c, vec2 uv, float reveal){
       vec2 q=(uv-.5)*vec2(2.,1.);
       float shaft = (1.-smoothstep(.10,.14,abs(q.x)))*smoothstep(-.025,.10,q.y)*(1.-smoothstep(.16,.32,q.y));
       float column=.55+.18*sin(q.x*434.+clock)+.07*cos(q.x*781.-clock);
-      vec3 glow=vec3(.29,1.,.12)*(.73*exp(-123.*dot(q,q))+shaft*column*.22);
+      vec3 glow=vec3(.32,1.,.24)*(.84*exp(-128.*dot(q,q))+shaft*column*.32);
       float x=q.x/.118;
       float y=(q.y+.039*sqrt(max(0.,1.-x*x)))/.038+.5;
       float ink=texture2D(banner,vec2(asin(clamp(x,-1.,1.))*.15915+clock*.043,y)).a;
       ink*=(1.-smoothstep(.92,1.,abs(x)))*step(0.,y)*step(y,1.);
-      return mix(c*.76+glow,vec3(.005,.055,.012),ink*.87);
+      return mix(c*mix(1.,.76,reveal)+glow*reveal,vec3(.005,.055,.012),ink*.87*reveal);
     }`;
   const aerial = quad(
     scenes[4],
@@ -647,11 +642,11 @@ export function production(gl: T.WebGLRenderer, onProgress: (value: number) => v
       `
    ${plaza} varying vec2 vUv;uniform sampler2D city;uniform float progress,aspect;
    void main(){
-   vec2 uv=.5+(vUv-.5)*min(vec2(aspect*.5,2./aspect),1.)/(1.+1.52*smoothstep(0.,1.,progress));
+   vec2 uv=.5+(vUv-.5)*min(vec2(aspect*.5,2./aspect),1.)/(1.+1.52*smoothstep(0.,.61,progress));
    vec3 c=citySurface(city,uv);
    float d=length((vUv-.5)*vec2(aspect,1.));
-   c=illuminate(c*(1.-.22*smoothstep(.25,.82,d)),uv);
-   gl_FragColor=vec4(mix(vec3(1.),c,smoothstep(.43,.74,progress)),1.);
+   c=illuminate(c*(1.-.22*smoothstep(.25,.82,d)),uv,smoothstep(.982,1.,progress));
+   gl_FragColor=vec4(mix(vec3(1.),c,smoothstep(.13,.51,progress)),1.);
    }`,
       { banner, signs, clock: 0, city: null, progress: 0, aspect: 1 },
     ),
@@ -677,7 +672,7 @@ export function production(gl: T.WebGLRenderer, onProgress: (value: number) => v
  vec2 uv=.5+(vUv-.5)*size+pan*(1.-size)*.5;
  vec3 c=citySurface(city,uv);
  float d=length((uv-.5)*vec2(2.,1.))*zoom;
- gl_FragColor=vec4(illuminate(c*(1.-.22*smoothstep(.25,.82,d)),uv),1.);}`,
+ gl_FragColor=vec4(illuminate(c*(1.-.22*smoothstep(.25,.82,d)),uv,1.),1.);}`,
       { banner, signs, clock: 0, city: null, aspect: 1, zoom: 1, pan: vec() },
     ),
   );
@@ -781,7 +776,7 @@ export function production(gl: T.WebGLRenderer, onProgress: (value: number) => v
   const pins = Array.from(document.querySelectorAll<HTMLElement>(".city-pins > *"));
   const locations = [...buildings.map(({ roof }) => roof), [1210, 185]]
     .map(([x, y]) => [x / 1800, 1 - y / 900]);
-  const mapState = { x: 0, y: 0, zoom: 1.12 };
+  const mapState = { x: 0, y: 0, zoom: cityZoom };
   const panTarget = vec();
   let lastCityFrame = 0;
   const clearTrail = () => {
@@ -861,7 +856,7 @@ export function production(gl: T.WebGLRenderer, onProgress: (value: number) => v
           ? 2.52
           : T.MathUtils.lerp(
               city.zoom.value,
-              mapState.zoom + 1.4 * (1 - smooth(p, 4.8, 5)),
+              T.MathUtils.lerp(2.52, mapState.zoom, smooth(p, 4.8, 5)),
               1 - Math.pow(0.88, frames),
             );
       city.pan.value.lerp(

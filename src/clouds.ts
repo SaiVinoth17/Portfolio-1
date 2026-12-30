@@ -94,8 +94,8 @@ export function makeClouds(
          varying vec2 vUv;
          void main(){
            vec4 c=texture2D(atlas,rect.xy+vUv*rect.zw);
-           vec3 light=mix(vec3(.64,.78,.88),vec3(1.,.99,.96),smoothstep(.15,.94,vUv.y));
-           gl_FragColor=vec4(pow(c.rgb,vec3(2.2))*light,c.a*alpha);
+           vec3 light=mix(vec3(.90,.94,.98),vec3(1.),smoothstep(.15,.94,vUv.y));
+           gl_FragColor=vec4(mix(pow(c.rgb,vec3(2.2))*light,vec3(1.),.34),c.a*alpha);
          }`,
     });
     const mesh = new T.InstancedMesh(geo, mat, batch.length);
@@ -133,7 +133,7 @@ export function makeClouds(
         const v = tangent * Math.max(0.5, -z),
           h = v * camera.aspect;
         const alpha =
-          (1 - 0.74 * clamp((u - 0.40) / 0.38)) *
+          (1 - 0.70 * clamp((u - 0.18) / 0.49)) *
           fade *
           clamp((-z - 0.3) / 1.7) *
           clamp((z + 62) / 52) *

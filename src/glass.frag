@@ -15,12 +15,14 @@ precision highp float;
     vec4 m = texture2D(uNormalMask, vUv);
     vec4 live = texture2D(tDiffuse, vUv);
     if (m.r + m.g < 0.01) {
-      gl_FragColor = live;
+      gl_FragColor = vec4(live.rgb, 0.);
       return;
     }
     vec2 nxy = m.rg * 2.0 - 1.0;
     float nz  = sqrt(max(0.0, 1.0 - dot(nxy, nxy)));
-    float rm = texture2D(uRefractionMap, m.ba * uMapScale).r;
+    float rear = step(.5,m.a);
+    vec2 uv = vec2(m.b, (m.a - .51 * rear) / .49);
+    float rm = texture2D(uRefractionMap, uv * uMapScale).r;
     // Bend in screen-height units, limiting displacement at grazing angles.
     vec2 metric = vec2(uPixelSize.x / uPixelSize.y, 1.);
     float bend = uRefraction + (rm - .5) * uMapStrength * .42;
@@ -42,6 +44,7 @@ precision highp float;
     vec3 environment = mix(vec3(.10,.018,.012), vec3(.88,.54,.39), reflected.y*.5+.5);
     environment += vec3(1.,.91,.79)*pow(max(strip,0.),20.)*3.;
     glass = mix(glass, environment, fresnel);
+    glass += vec3(.075,.052,.057) * (1. + rear);
     if (uEdgeHighlight > 0.001) {
       vec2 nL = texture2D(uNormalMask, vUv + vec2(-uPixelSize.x, 0.0)).rg;
       vec2 nR = texture2D(uNormalMask, vUv + vec2( uPixelSize.x, 0.0)).rg;
@@ -50,5 +53,5 @@ precision highp float;
       float dN = length(nR - nL) + length(nT - nB);
       glass += vec3(1.0) * smoothstep(0.02, 0.15, dN) * uEdgeHighlight;
     }
-    gl_FragColor = vec4(glass, live.a);
+    gl_FragColor = vec4(glass, 1. - rear);
   }
