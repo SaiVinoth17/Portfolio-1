@@ -49,9 +49,12 @@ export function refraction(
   targetType: T.TextureDataType = T.HalfFloatType,
   msaaSamples = 0,
 ) {
+  // `raw` holds only the backdrop sampled through normal-map refraction + dispersion,
+  // so skipping MSAA on `raw` cuts Stage 2 bandwidth & VRAM sharply with no silhouette loss.
+  // Outer shard edges/captions still render cleanly into the MSAA destination `target`.
   const raw = new T.WebGLRenderTarget(1, 1, {
       type: targetType,
-      samples: msaaSamples,
+      samples: 0,
       minFilter: T.LinearFilter,
       magFilter: T.LinearFilter,
     }),
@@ -60,6 +63,7 @@ export function refraction(
       minFilter: T.LinearFilter,
       magFilter: T.LinearFilter,
     });
+  void msaaSamples;
   const camera = new T.PerspectiveCamera(30, 1, 0.01, 10);
   const foreground = new T.Scene(),
     background = new T.Scene(),
@@ -187,8 +191,8 @@ export function refraction(
     normal: T.Texture,
   ) {
     const { width: w, height: h } = target;
-    raw.setSize(w, h);
-    mask.setSize(w, h);
+    if (raw.width !== w || raw.height !== h) raw.setSize(w, h);
+    if (mask.width !== w || mask.height !== h) mask.setSize(w, h);
     u.uPixelSize.value.set(1 / w, 1 / h);
     u.uRefractionMap.value = normal;
     camera.aspect = view.aspect;

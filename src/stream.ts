@@ -160,7 +160,6 @@ export function detectQualityPreset(renderer: WebGLRenderer): {
   const coarse = matchMedia("(pointer:coarse)").matches;
   const nav = navigator as Navigator & { deviceMemory?: number };
   const memory = nav.deviceMemory ?? 8;
-  const cores = navigator.hardwareConcurrency ?? 4;
   const gpuLower = gpuName.toLowerCase();
 
   const isDiscreteOrProGpu =
@@ -178,26 +177,24 @@ export function detectQualityPreset(renderer: WebGLRenderer): {
   if (isWeakGpu || (coarse && memory < 4)) {
     return { preset: QUALITY_PRESETS.balanced, gpuName };
   }
-  if (!coarse && isDiscreteOrProGpu) {
-    return { preset: QUALITY_PRESETS.ultra, gpuName };
-  }
-  if (!coarse && !isIntegratedDesktopGpu && memory >= 8 && cores >= 6) {
-    return { preset: QUALITY_PRESETS.ultra, gpuName };
-  }
-  if (!coarse || memory >= 6) {
+  // Never blindly auto-select expensive 4K 4x MSAA solely from GPU name (e.g. RTX/RX/M-series);
+  // start on crisp native/2.8K High preset and let users opt into ?quality=ultra for 4K.
+  if (!coarse || isDiscreteOrProGpu || (!isIntegratedDesktopGpu && memory >= 6)) {
     return { preset: QUALITY_PRESETS.high, gpuName };
   }
   return { preset: QUALITY_PRESETS.balanced, gpuName };
 }
 
-// Gentle adaptive quality: never collapses to blurry low resolutions, and only
-// steps down after sustained slow frames (<30 FPS for 3x60-frame windows).
+// Gentle adaptive quality with cooldown hysteresis: never collapses to blurry low resolutions,
+// never oscillates or reallocates framebuffers during brief spikes or scroll transitions.
 export function frameBudget(preset: QualityPreset, change: () => void) {
   let tier = 2,
     samples = 0,
     total = 0,
     slow = 0,
-    fast = 0;
+    fast = 0,
+    lastChange = 0;
+  const COOLDOWN_MS = 2500;
   return {
     preset,
     get tier() {
@@ -215,12 +212,15 @@ export function frameBudget(preset: QualityPreset, change: () => void) {
       if (++samples < 60) return;
       const average = total / samples;
       samples = total = 0;
+      const now = performance.now();
+      if (now - lastChange < COOLDOWN_MS) return;
       slow = average > 33 ? slow + 1 : 0;
       fast = average < 19 ? fast + 1 : 0;
       if (tier > 0 && slow >= 3) tier--;
       else if (tier < 2 && fast >= 4) tier++;
       else return;
       slow = fast = 0;
+      lastChange = now;
       change();
     },
   };
