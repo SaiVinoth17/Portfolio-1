@@ -386,6 +386,8 @@ function App() {
           <Suspense fallback={null}>
             <AevionAI
               open={aiOpen}
+              sceneIndex={active}
+              projectIndex={panel >= 0 ? panel : null}
               onClose={() => {
                 setAiOpen(false);
                 aiButtonRef.current?.focus({ preventScroll: true });
@@ -393,6 +395,14 @@ function App() {
               onOpenProject={(idx) => {
                 setAiOpen(false);
                 open(idx);
+              }}
+              onNavigateScene={(sceneId) => {
+                setAiOpen(false);
+                scroll.current?.goToChapter(sceneId);
+              }}
+              onRestart={() => {
+                setAiOpen(false);
+                scroll.current?.restart();
               }}
               onExited={() => {
                 if (!aiOpenRef.current) setAiMounted(false);

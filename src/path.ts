@@ -182,6 +182,37 @@ export function direct(update: (i: number) => void, modal: () => boolean) {
     lenis.start();
     resume();
   }
+  function goToChapter(targetChapter: number) {
+    const destChapter = Math.max(0, Math.min(chapters.length - 1, Math.round(targetChapter)));
+    if (destChapter === 0) {
+      restart();
+      return;
+    }
+    flight?.kill();
+    lenis.stop();
+    crossing = true;
+    prompt = false;
+    travel.charge = travel.pose = 0;
+    travel.departure = -1;
+    const end = destChapter === 5 ? total : chapters[destChapter].start;
+    const camera = { unit: current };
+    flight = gsap.to(camera, {
+      unit: end,
+      duration: 1.15,
+      ease: "power2.inOut",
+      onUpdate() {
+        current = camera.unit;
+        window.scrollTo(0, px(current));
+      },
+      onComplete() {
+        chapter = destChapter;
+        current = target = end;
+        crossing = false;
+        lenis.start();
+        resume();
+      },
+    });
+  }
   function resize() {
     lenis.resize();
     window.scrollTo(0, px(current));
@@ -279,6 +310,7 @@ export function direct(update: (i: number) => void, modal: () => boolean) {
     },
     next,
     restart,
+    goToChapter,
     stop: () => lenis.stop(),
     start: () => {
       if (!crossing) lenis.start();

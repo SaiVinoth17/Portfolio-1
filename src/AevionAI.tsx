@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { buildings, contact } from "./companies";
+import { SCENE_META, validateAction, type AllowedAction } from "./aiContext";
 import "./aevion-ai.css";
 
 type Message = {
@@ -8,20 +9,19 @@ type Message = {
   role: "user" | "assistant";
   content: string;
   error?: boolean;
+  streaming?: boolean;
   projects?: number[];
+  action?: AllowedAction | null;
+  persona?: string;
 };
 
-const STARTERS = [
-  "What has Aevion Studio built?",
-  "Tell me about Aevion Labs",
-  "How do I start a project?",
-];
+const STORAGE_KEY = "aevion-ai-session-v1";
 
 const WELCOME: Message = {
   id: "welcome",
   role: "assistant",
   content:
-    "Welcome to Aevion Studio. Ask about our shipped projects, Aevion Labs concepts, tech stack, or how to collaborate with Sai Rio.",
+    "Ask about Aevion Studio, shipped projects, Aevion Labs concepts, the WebGL architecture behind what you're seeing, or how to collaborate with Sai Rio.",
 };
 
 function findMentionedProjects(text: string): number[] {
@@ -33,18 +33,63 @@ function findMentionedProjects(text: string): number[] {
   return hits.slice(0, 3);
 }
 
+function loadSessionMessages(): Message[] {
+  try {
+    const raw = sessionStorage.getItem(STORAGE_KEY);
+    if (!raw) return [WELCOME];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed) || parsed.length === 0) return [WELCOME];
+    const valid = parsed
+      .filter(
+        (m): m is Message =>
+          !!m &&
+          typeof m === "object" &&
+          (m.role === "user" || m.role === "assistant") &&
+          typeof m.content === "string" &&
+          !m.streaming,
+      )
+      .slice(-20);
+    return valid.length ? valid : [WELCOME];
+  } catch {
+    return [WELCOME];
+  }
+}
+
+function saveSessionMessages(messages: Message[]) {
+  try {
+    const clean = messages.filter((m) => !m.streaming && !m.error).slice(-20);
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(clean));
+  } catch {
+    // Ignore storage quota or private-mode errors.
+  }
+}
+
 type Props = {
   open: boolean;
+  sceneIndex: number;
+  projectIndex: number | null;
   onClose: () => void;
   onOpenProject: (index: number) => void;
+  onNavigateScene: (sceneIndex: number) => void;
+  onRestart: () => void;
   onExited: () => void;
 };
 
-export default function AevionAI({ open, onClose, onOpenProject, onExited }: Props) {
-  const [messages, setMessages] = useState<Message[]>([WELCOME]);
+export default function AevionAI({
+  open,
+  sceneIndex,
+  projectIndex,
+  onClose,
+  onOpenProject,
+  onNavigateScene,
+  onRestart,
+  onExited,
+}: Props) {
+  const sceneMeta = SCENE_META[sceneIndex] ?? SCENE_META[0];
+  const [messages, setMessages] = useState<Message[]>(() => loadSessionMessages());
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const [suggestions, setSuggestions] = useState<string[]>(STARTERS);
+  const [dynamicSuggestions, setDynamicSuggestions] = useState<string[] | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -53,6 +98,12 @@ export default function AevionAI({ open, onClose, onOpenProject, onExited }: Pro
   const lastUserRef = useRef<string | null>(null);
   const onExitedRef = useRef(onExited);
   onExitedRef.current = onExited;
+
+  const suggestions = dynamicSuggestions ?? sceneMeta.suggestions;
+
+  useEffect(() => {
+    saveSessionMessages(messages);
+  }, [messages]);
 
   useEffect(() => {
     return () => {
@@ -110,13 +161,45 @@ export default function AevionAI({ open, onClose, onOpenProject, onExited }: Pro
     list.scrollTo({ top: list.scrollHeight, behavior: "smooth" });
   }, [messages, loading]);
 
+  function resetChat() {
+    abortRef.current?.abort();
+    setLoading(false);
+    setDynamicSuggestions(null);
+    setMessages([WELCOME]);
+    try {
+      sessionStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // Ignore storage errors.
+    }
+    inputRef.current?.focus({ preventScroll: true });
+  }
+
+  function runAction(action: AllowedAction) {
+    if (action.type === "open_project" && typeof action.projectIndex === "number") {
+      onOpenProject(action.projectIndex);
+    } else if (action.type === "navigate_scene" && typeof action.sceneIndex === "number") {
+      onNavigateScene(action.sceneIndex);
+    } else if (action.type === "restart_journey") {
+      onRestart();
+    }
+  }
+
   async function send(rawText: string) {
     const text = rawText.trim();
     if (!text || loading) return;
     lastUserRef.current = text;
     const userMsg: Message = { id: `u-${Date.now()}`, role: "user", content: text };
-    const nextHistory = [...messages, userMsg];
-    setMessages(nextHistory);
+    const assistantId = `a-${Date.now() + 1}`;
+    const historyForApi = [...messages, userMsg]
+      .filter((m) => !m.error && !m.streaming && m.id !== "welcome")
+      .slice(-8)
+      .map(({ role, content }) => ({ role, content }));
+
+    setMessages((prev) => [
+      ...prev,
+      userMsg,
+      { id: assistantId, role: "assistant", content: "", streaming: true },
+    ]);
     setInput("");
     setLoading(true);
     abortRef.current?.abort();
@@ -126,48 +209,157 @@ export default function AevionAI({ open, onClose, onOpenProject, onExited }: Pro
     try {
       const res = await fetch("/api/chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "text/event-stream",
+        },
         body: JSON.stringify({
-          messages: nextHistory
-            .filter((m) => !m.error && m.id !== "welcome")
-            .slice(-8)
-            .map(({ role, content }) => ({ role, content })),
+          messages: historyForApi,
+          sceneIndex,
+          projectIndex,
+          stream: true,
         }),
         signal: controller.signal,
       });
-      const data = (await res.json()) as {
-        reply?: string;
-        error?: string;
-        suggestions?: string[];
-      };
-      if (!res.ok || !data.reply) {
-        throw new Error(data.error || "Unable to reach Aevion AI right now.");
+
+      const contentType = res.headers.get("content-type") || "";
+      if (!res.ok) {
+        let errMsg = "Unable to reach Aevion AI right now. Please try again shortly.";
+        try {
+          const errJson = (await res.json()) as { error?: string };
+          if (errJson.error) errMsg = errJson.error;
+        } catch {
+          // Keep default error text.
+        }
+        throw new Error(errMsg);
       }
-      const reply = data.reply;
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `a-${Date.now()}`,
-          role: "assistant",
-          content: reply,
-          projects: findMentionedProjects(reply),
-        },
-      ]);
-      if (Array.isArray(data.suggestions) && data.suggestions.length) {
-        setSuggestions(data.suggestions.slice(0, 3));
+
+      if (!contentType.includes("text/event-stream") || !res.body) {
+        const data = (await res.json()) as {
+          reply?: string;
+          suggestions?: string[];
+          action?: unknown;
+          persona?: string;
+        };
+        const reply = data.reply || "";
+        const validAction = validateAction(data.action, buildings.length - 1);
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === assistantId
+              ? {
+                  ...m,
+                  content: reply,
+                  streaming: false,
+                  action: validAction,
+                  persona: data.persona,
+                  projects: findMentionedProjects(reply).filter(
+                    (idx) => !(validAction?.type === "open_project" && validAction.projectIndex === idx),
+                  ),
+                }
+              : m,
+          ),
+        );
+        if (Array.isArray(data.suggestions) && data.suggestions.length) {
+          setDynamicSuggestions(data.suggestions.slice(0, 3));
+        }
+        return;
       }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let accumulated = "";
+      let resolvedAction: AllowedAction | null = null;
+      let persona: string | undefined;
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const events = buffer.split("\n\n");
+        buffer = events.pop() ?? "";
+        for (const block of events) {
+          const lines = block.split("\n");
+          let eventName = "message";
+          let dataLine = "";
+          for (const line of lines) {
+            if (line.startsWith("event:")) eventName = line.slice(6).trim();
+            else if (line.startsWith("data:")) dataLine += line.slice(5).trim();
+          }
+          if (!dataLine) continue;
+          const parsed = JSON.parse(dataLine) as {
+            text?: string;
+            reply?: string;
+            error?: string;
+            suggestions?: string[];
+            action?: unknown;
+            persona?: string;
+          };
+          if (eventName === "meta") {
+            resolvedAction = validateAction(parsed.action, buildings.length - 1);
+            persona = parsed.persona;
+            if (Array.isArray(parsed.suggestions) && parsed.suggestions.length) {
+              setDynamicSuggestions(parsed.suggestions.slice(0, 3));
+            }
+          } else if (eventName === "delta" && parsed.text) {
+            accumulated += parsed.text;
+            const snapshot = accumulated;
+            setMessages((prev) =>
+              prev.map((m) => (m.id === assistantId ? { ...m, content: snapshot } : m)),
+            );
+          } else if (eventName === "error") {
+            throw new Error(parsed.error || "Connection interrupted. Please try again.");
+          } else if (eventName === "done") {
+            const finalText = (parsed.reply || accumulated).trim();
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === assistantId
+                  ? {
+                      ...m,
+                      content: finalText,
+                      streaming: false,
+                      action: resolvedAction,
+                      persona,
+                      projects: findMentionedProjects(finalText).filter(
+                        (idx) =>
+                          !(resolvedAction?.type === "open_project" && resolvedAction.projectIndex === idx),
+                      ),
+                    }
+                  : m,
+              ),
+            );
+          }
+        }
+      }
+      // Guarantee streaming flag clears even if server closed cleanly without a trailing done frame.
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === assistantId && m.streaming
+            ? {
+                ...m,
+                content: accumulated.trim() || "Please try asking again.",
+                streaming: false,
+                action: resolvedAction,
+                persona,
+                projects: findMentionedProjects(accumulated).filter(
+                  (idx) =>
+                    !(resolvedAction?.type === "open_project" && resolvedAction.projectIndex === idx),
+                ),
+              }
+            : m,
+        ),
+      );
     } catch (err) {
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted) {
+        setMessages((prev) => prev.filter((m) => m.id !== assistantId || m.content.trim().length > 0));
+        return;
+      }
       const msg = err instanceof Error ? err.message : "Something went wrong. Please try again.";
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `e-${Date.now()}`,
-          role: "assistant",
-          content: msg,
-          error: true,
-        },
-      ]);
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === assistantId ? { ...m, content: msg, streaming: false, error: true } : m,
+        ),
+      );
     } finally {
       if (abortRef.current === controller) setLoading(false);
     }
@@ -206,17 +398,30 @@ export default function AevionAI({ open, onClose, onOpenProject, onExited }: Pro
           </span>
           <div>
             <h2 id="aevion-ai-title">AEVION AI</h2>
-            <p className="aevion-ai__meta">Powered by NVIDIA NIM</p>
+            <p className="aevion-ai__meta">{sceneMeta.label} · NVIDIA NIM</p>
           </div>
         </div>
-        <button
-          type="button"
-          className="aevion-ai__close"
-          aria-label="Close Aevion AI"
-          onClick={onClose}
-        >
-          ×
-        </button>
+        <div className="aevion-ai__head-actions">
+          {messages.length > 1 && (
+            <button
+              type="button"
+              className="aevion-ai__icon-btn"
+              aria-label="New conversation"
+              title="New conversation"
+              onClick={resetChat}
+            >
+              ↺
+            </button>
+          )}
+          <button
+            type="button"
+            className="aevion-ai__icon-btn"
+            aria-label="Close Aevion AI"
+            onClick={onClose}
+          >
+            ×
+          </button>
+        </div>
       </div>
 
       <div
@@ -234,10 +439,35 @@ export default function AevionAI({ open, onClose, onOpenProject, onExited }: Pro
             key={m.id}
             className={`aevion-ai__msg aevion-ai__msg--${m.role}${m.error ? " is-error" : ""}`}
           >
-            <p>{m.content}</p>
-            {m.projects && m.projects.length > 0 && (
+            {m.streaming && !m.content ? (
+              <div className="aevion-ai__dots" aria-label="Thinking">
+                <span />
+                <span />
+                <span />
+              </div>
+            ) : (
+              <p>
+                {m.content}
+                {m.streaming && <span className="aevion-ai__caret" aria-hidden="true" />}
+              </p>
+            )}
+            {!m.streaming && (m.action || (m.projects && m.projects.length > 0) || m.persona === "client") && (
               <div className="aevion-ai__links">
-                {m.projects.map((idx) => (
+                {m.action &&
+                  (m.action.type === "open_collaborate" ? (
+                    <a className="is-cta" href={contact}>
+                      {m.action.label}
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      className="is-primary"
+                      onClick={() => runAction(m.action!)}
+                    >
+                      {m.action.label}
+                    </button>
+                  ))}
+                {m.projects?.map((idx) => (
                   <button
                     key={idx}
                     type="button"
@@ -246,6 +476,11 @@ export default function AevionAI({ open, onClose, onOpenProject, onExited }: Pro
                     Open {buildings[idx].name} ↗
                   </button>
                 ))}
+                {m.persona === "client" && m.action?.type !== "open_collaborate" && (
+                  <a className="is-cta" href={contact}>
+                    Let's Collaborate →
+                  </a>
+                )}
               </div>
             )}
             {m.error && (
@@ -260,13 +495,6 @@ export default function AevionAI({ open, onClose, onOpenProject, onExited }: Pro
             )}
           </div>
         ))}
-        {loading && (
-          <div className="aevion-ai__msg aevion-ai__msg--assistant is-typing" aria-label="Thinking">
-            <span />
-            <span />
-            <span />
-          </div>
-        )}
       </div>
 
       {!loading && suggestions.length > 0 && (
@@ -295,7 +523,7 @@ export default function AevionAI({ open, onClose, onOpenProject, onExited }: Pro
           type="text"
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="Ask about projects, labs, or services..."
+          placeholder="Ask about projects, tech, or collaborating..."
           autoComplete="off"
           maxLength={600}
           disabled={loading}
