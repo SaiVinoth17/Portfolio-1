@@ -1,4 +1,5 @@
 uniform sampler2D tDiffuse;
+  uniform sampler2D uMark;
   uniform sampler2D uTrailTexture;
   uniform sampler2D uFrostTexture;
   uniform sampler2D uIceNormalTxt;
@@ -47,6 +48,10 @@ uniform sampler2D tDiffuse;
       : vec2(0.0);
     vec2 disp = iceNorm * vec2(1.0 / uAspect, 1.0) * uDisplacement * iceDensity * clearMask * freezeMask * meltMask;
     vec4 scene = texture2D(tDiffuse, vUv + disp);
+    float markWidth = min(0.69, 0.65 / uAspect);
+    vec2 markUV = (vUv + disp * min(.85, markWidth*uAspect*1.31) - vec2(.022,.034)) / vec2(markWidth,markWidth*uAspect*.25);
+    float mark = texture2D(uMark, clamp(markUV,0.,1.)).a * smoothstep(.75,1.,uLoadProgress);
+    scene.rgb = mix(scene.rgb,vec3(1.),mark);
     float centerWhite = 1.0 - smoothstep(uCenterWhite - 0.7, uCenterWhite, meltDist);
     scene.rgb = mix(scene.rgb, vec3(1.0), centerWhite);
     // Light the same microfacets responsible for bending the image.

@@ -15,10 +15,14 @@ const cuts = [
   [0.78, 0.8],
   [0, 1],
 ];
-function build(el: HTMLDivElement, fail: () => void) {
+type WorldProps = {
+  fail: () => void;
+  onProgress: (remaining: number) => void;
+};
+function build(el: HTMLDivElement, { fail, onProgress }: WorldProps) {
   const gl = new T.WebGLRenderer({ powerPreference: "high-performance" });
   el.append(gl.domElement);
-  const reel = production(gl);
+  const reel = production(gl, onProgress);
   const post = new T.Scene(),
     cam = new T.Camera();
   const type =
@@ -288,11 +292,11 @@ function build(el: HTMLDivElement, fail: () => void) {
     gl.domElement.remove();
   };
 }
-export default function World({ fail }: { fail: () => void }) {
+export default function World({ fail, onProgress }: WorldProps) {
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     try {
-      return build(root.current!, fail);
+      return build(root.current!, { fail, onProgress });
     } catch {
       fail();
     }

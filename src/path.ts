@@ -240,7 +240,7 @@ export function direct(update: (i: number) => void, modal: () => boolean) {
       buttons.forEach((b) => (b.tabIndex = active === 0 ? 0 : -1));
       prev = active;
     }
-    indicator.style.transform = "scaleX(" + progress + ")";
+    indicator.style.backgroundPositionX = -unit * 1.5 + "px";
     hero.style.visibility = p > 0.28 ? "hidden" : "visible";
     hero.style.pointerEvents = p > 0.16 ? "none" : "auto";
     hero.style.opacity = String(1 - Math.min(1, p * 5));

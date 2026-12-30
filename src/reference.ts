@@ -61,7 +61,7 @@ export function quad(scene: T.Scene, mat: T.ShaderMaterial) {
   scene.add(mesh);
   return mat.uniforms;
 }
-export function production(gl: T.WebGLRenderer) {
+export function production(gl: T.WebGLRenderer, onProgress: (value: number) => void) {
   const draco = new DRACOLoader()
     .setDecoderPath({
       js: "/reference/vendor/draco/draco_wasm_wrapper.js",
@@ -360,12 +360,31 @@ export function production(gl: T.WebGLRenderer) {
   const ink = trail.getContext("2d")!;
   const trace = new T.CanvasTexture(trail);
   textures.add(trace);
+  // Put the studio mark behind the ice so it refracts with the hand.
+  const mark = document.createElement("canvas");
+  mark.width = 1024;
+  mark.height = 256;
+  const label = new T.CanvasTexture(mark);
+  textures.add(label);
+  const paintMark = () => {
+    const ctx = mark.getContext("2d")!;
+    ctx.clearRect(0, 0, mark.width, mark.height);
+    ctx.font = "bold 254px Supply, sans-serif";
+    ctx.fillStyle = "white";
+    ctx.fillText("AEVION", 10, 220, 1000);
+    label.needsUpdate = true;
+  };
+  paintMark();
+  document.fonts.load("254px Supply").then(() => {
+    if (!closed) paintMark();
+  });
   const ice = new T.Scene();
   const frostU = quad(
     ice,
     shader(frost, {
       tDiffuse: null,
       uTrailTexture: trace,
+      uMark: label,
       uFrostTexture: null,
       uIceNormalTxt: null,
       uFrostCoverScale: vec(1, 1),
@@ -375,7 +394,7 @@ export function production(gl: T.WebGLRenderer) {
       uHasFrostTexture: 1,
       uHasIceNormal: 1,
       uLoadProgress: 1,
-      uDisplacement: 0.05,
+      uDisplacement: 0.065,
       uOpacity: 1,
       uMelt: 0,
       uLightIntensity: 1,
@@ -397,7 +416,8 @@ export function production(gl: T.WebGLRenderer) {
   quad(
     scenes[0],
     shader(
-      `varying vec2 vUv;void main(){gl_FragColor=vec4(mix(vec3(.27,.68,.53),vec3(.006,.052,.03),vUv.y),1.);}`,
+      `varying vec2 vUv;void main(){gl_FragColor=vec4(mix(vec3(.075,.37,.28),vec3(.014,.11,.079),vUv.y)
+        + vec3(.43,.54,.48)*exp(-4.3*dot(vUv-vec2(.5,-.13),vUv-vec2(.5,-.13))),1.);}`,
       {},
     ),
   );
@@ -414,9 +434,8 @@ export function production(gl: T.WebGLRenderer) {
         .multiplyScalar(2)
         .add(c.position);
       root.position.copy(cursor);
-      if (handEnter < 0) handEnter = t;
       root.position.y -=
-        3 * (Math.max(0, 1 - (t - handEnter) / 0.9) ** 3 + smooth(p, 0, 0.28));
+        3 * (Math.max(0, 1 - Math.max(0, t - handEnter - 0.65) / 0.9) ** 3 + smooth(p, 0, 0.28));
       root.scale.setScalar(6);
     }),
   );
@@ -757,6 +776,8 @@ export function production(gl: T.WebGLRenderer) {
     occlusion.value = map;
   });
   let last = 0;
+  const previousPoint = vec();
+  let hasPoint = false;
   const pins = Array.from(document.querySelectorAll<HTMLElement>(".city-pins > *"));
   const locations = [...buildings.map(({ roof }) => roof), [1210, 185]]
     .map(([x, y]) => [x / 1800, 1 - y / 900]);
@@ -764,6 +785,7 @@ export function production(gl: T.WebGLRenderer) {
   const panTarget = vec();
   let lastCityFrame = 0;
   const clearTrail = () => {
+    hasPoint = false;
     ink.clearRect(0, 0, 768, 512);
     trace.needsUpdate = true;
   };
@@ -782,6 +804,8 @@ export function production(gl: T.WebGLRenderer) {
     c.updateProjectionMatrix();
     pointer.copy(mouse);
     if (index === 0) {
+      if (handEnter < 0) handEnter = time;
+      frostU.uLoadProgress.value = p > 0 || tracing ? 1 : unit((time - handEnter) / 1.2);
       frostU.uAspect.value = aspect;
       frostU.uFrostCoverScale.value.set(
         Math.min(1, aspect),
@@ -790,24 +814,32 @@ export function production(gl: T.WebGLRenderer) {
       frostU.uMelt.value = smooth(p, 0.18, 0.55) * 1.4;
       frostU.uCenterWhite.value = smooth(p, 0, 0.49) * 1.9;
       if (time - last > 0.024) {
+        const fade = 1 - Math.exp(-1.9 * (time - last));
         last = time;
         ink.globalCompositeOperation = "destination-out";
-        ink.fillStyle = "rgba(0,0,0,.045)";
+        ink.fillStyle = `rgba(0,0,0,${fade})`;
         ink.fillRect(0, 0, 768, 512);
         if (tracing) {
+          // Connect samples in viewport units, including on slow frames.
+          const x = (mouse.x + 1) * aspect * 256, y = (1 - mouse.y) * 256;
+          if (!hasPoint) previousPoint.set(x, y);
+          ink.save();
+          ink.scale(1.5 / aspect, 1);
           ink.globalCompositeOperation = "source-over";
-          ink.fillStyle = "#ff0000";
+          ink.strokeStyle = "#ff0000";
+          ink.lineCap = "round";
+          ink.lineWidth = 30;
           ink.beginPath();
-          ink.ellipse(
-            (mouse.x + 1) * 384,
-            (1 - mouse.y) * 256,
-            23 / aspect,
-            15,
-            0,
-            0,
-            Math.PI * 2,
-          );
+          ink.moveTo(previousPoint.x, previousPoint.y);
+          ink.lineTo(x, y);
+          ink.stroke();
+          ink.fillStyle = "#ffff00";
+          ink.beginPath();
+          ink.arc(x, y, 13, 0, Math.PI * 2);
           ink.fill();
+          ink.restore();
+          previousPoint.set(x, y);
+          hasPoint = true;
         }
         trace.needsUpdate = true;
       }
@@ -817,7 +849,7 @@ export function production(gl: T.WebGLRenderer) {
       gardenU.uViewportAspect.value = Math.min(2, aspect);
       gardenU.uProgress.value = smooth(g, 0.34, 0.66);
       gardenU.uGardenWhitewash.value =
-        0.035 + 0.755 * (1 - smooth(g, 0.44, 0.77));
+        0.085 + 0.705 * (1 - smooth(g, 0.44, 0.8));
     }
     if (index >= 4) (index === 4 ? aerial : city).clock.value = time;
     if (index === 5) {
@@ -869,7 +901,15 @@ export function production(gl: T.WebGLRenderer) {
     gl.render(scenes[index], c);
   }
   function load(index: number) {
-    const work = Promise.all(jobs[index].map((start) => start())).then(
+    let remaining = jobs[index].length + 1;
+    const work = Promise.all(jobs[index].map(async (start) => {
+      await start();
+      if (!closed && index === 0) {
+        // Keep one step for shader compilation and the first frame.
+        remaining--;
+        onProgress(Math.round(99 * remaining / (jobs[0].length + 1)));
+      }
+    })).then(
       async () => {
         if (closed) return;
         if (index === 3)

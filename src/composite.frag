@@ -12,7 +12,7 @@ void main(){
  float z=positionOnTrack;
  float soft=smoothstep(.45,.8,z)*(1.-smoothstep(1.36,1.63,z));
  // Keep the subject and midground readable through the focus pull.
- float blur=.68*smoothstep(.34,.82,d)*smoothstep(.49,.66,z)*(1.-smoothstep(3.13,3.18,z));
+ float blur=mix(.68,.94,soft)*smoothstep(.34-.15*soft,.82-.17*soft,d)*smoothstep(.49,.66,z)*(1.-smoothstep(3.13,3.18,z));
  vec2 a=vUv,b=vUv;
  if(stage==0.){
    flash=smoothstep(.67,.86,t)*(1.-smoothstep(.86,1.,t));
@@ -55,14 +55,17 @@ void main(){
  if(soft>0.){
  float frame=mod(tick*.55,3.);
  vec3 sun=mix(shaft(floor(frame)),shaft(mod(floor(frame)+1.,3.)),smoothstep(0.,1.,fract(frame)));
- color+=sun*soft*7.5*smoothstep(.71,1.34,z);
+ color+=sun*soft*9.*smoothstep(.73,1.2,z);
  }
  if(z>3.11&&z<3.63){
    float light=smoothstep(3.11,3.28,z)*(1.-smoothstep(3.46,3.63,z));
    color+=light*vec3(.79,1.,.93)*(.21*exp(-24.*d)+1.4*exp(-900.*d*d));
  }
  // Hold the introductory white field until the first reach.
- if(z>.48 && z<.73) flash=max(flash,smoothstep(.48,.56,z)*(1.-smoothstep(.60,.72,z)));
+ if(z>.48 && z<.94) {
+   float veil=1.-smoothstep(.695,.91,z);
+   flash=max(flash,smoothstep(.48,.56,z)*veil);
+ }
  // Roll bright shafts and fire into white without clipping each channel.
  float peak=max(color.r,max(color.g,color.b));
  if(peak>.72){
@@ -75,6 +78,9 @@ void main(){
    float clouds=smoothstep(3.66,3.76,z)*(1.-smoothstep(4.04,4.38,z));
    color=mix(color,vec3(1.),clouds*.42*(1.-smoothstep(.14,.72,d)));
  }
+ // Diffuse sunlight through the out-of-focus perimeter of the garden.
+ float mist=soft*smoothstep(.14,.64,d)*smoothstep(.73,.95,z);
+ color=mix(color,vec3(.83,.94,.92),.39*mist);
  float crimson=smoothstep(1.45,1.66,z)*(1.-smoothstep(2.4,2.6,z));
  color*=1.-(.12+.49*crimson)*dot(q,q)*(1.-flash);
  color*=1.-vec3(.04,.24,.22)*crimson;
