@@ -39,6 +39,28 @@ export function uploadQueue(renderer: WebGLRenderer) {
         schedule();
       });
     },
+    drain() {
+      // Flush remaining queued uploads synchronously before a stage opens
+      // so no texture uploads for the first time mid-scroll.
+      if (closed || !queue.length) return;
+      if (frame) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+      }
+      if (idle) {
+        cancelIdleCallback(idle);
+        idle = 0;
+      }
+      while (queue.length) {
+        const task = queue.shift()!;
+        try {
+          renderer.initTexture(task.map);
+          task.resolve();
+        } catch (error) {
+          task.reject(error);
+        }
+      }
+    },
     dispose() {
       closed = true;
       cancelAnimationFrame(frame);
@@ -46,6 +68,26 @@ export function uploadQueue(renderer: WebGLRenderer) {
       for (const task of queue.splice(0)) task.resolve();
     },
   };
+}
+
+// Bounded concurrency runner for progressive stage loading groups so background
+// downloads never starve the active stage or spike WASM decoder memory.
+export async function mapLimited(
+  tasks: (() => Promise<unknown>)[],
+  limit = 3,
+): Promise<void> {
+  if (!tasks.length) return;
+  let next = 0;
+  const workers = Array.from(
+    { length: Math.min(limit, tasks.length) },
+    async () => {
+      while (next < tasks.length) {
+        const idx = next++;
+        await tasks[idx]();
+      }
+    },
+  );
+  await Promise.all(workers);
 }
 
 export type QualityPresetName = "ultra" | "high" | "balanced";

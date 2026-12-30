@@ -2,7 +2,7 @@ import { buildings } from "./companies";
 import { citySigns } from "./citySigns";
 import { coinOrbit } from "./coinOrbit";
 import { lettering } from "./lettering";
-import { uploadQueue } from "./stream";
+import { mapLimited, uploadQueue } from "./stream";
 import { banknotes } from "./banknotes";
 import { skyTime, makeClouds } from "./clouds";
 import { refraction } from "./refraction";
@@ -600,22 +600,32 @@ export function production(
   texture(3, "atlases/board-certificates.ktx2", (map) => {
     paperMaps[1] = map;
   });
-  // Wrap one shared text strip around the illuminated plaza in both cameras.
-  const band = document.createElement("canvas");
-  band.width = 1024;
-  band.height = 64;
-  const pen = band.getContext("2d")!;
-  pen.font = "bold 48px monospace";
-  pen.fillStyle = "white";
-  pen.textAlign = "center";
-  pen.fillText("Explore My Work    Explore My Work", 512, 49, 1010);
-  const banner = new T.CanvasTexture(band);
-  banner.wrapS = T.RepeatWrapping;
-  banner.anisotropy = anisotropy;
-  textures.add(banner);
-  const signs = citySigns();
-  signs.anisotropy = anisotropy;
-  textures.add(signs);
+  // Lazily construct the 1024x64 marquee banner and 3600x1800 (~26MB RGBA)
+  // city sign decal sheet when Stage 4 loads, not during Stage 0 startup.
+  let cityGraphicsReady = false;
+  function ensureCityGraphics() {
+    if (cityGraphicsReady || closed) return;
+    cityGraphicsReady = true;
+    const band = document.createElement("canvas");
+    band.width = 1024;
+    band.height = 64;
+    const pen = band.getContext("2d")!;
+    pen.font = "bold 48px monospace";
+    pen.fillStyle = "white";
+    pen.textAlign = "center";
+    pen.fillText("Explore My Work    Explore My Work", 512, 49, 1010);
+    const bannerTex = new T.CanvasTexture(band);
+    bannerTex.wrapS = T.RepeatWrapping;
+    bannerTex.anisotropy = anisotropy;
+    textures.add(bannerTex);
+    const signsTex = citySigns();
+    signsTex.anisotropy = anisotropy;
+    textures.add(signsTex);
+    aerial.banner.value = city.banner.value = bannerTex;
+    aerial.signs.value = city.signs.value = signsTex;
+    void uploads.add(bannerTex);
+    void uploads.add(signsTex);
+  }
   const plaza = `
     uniform sampler2D banner, signs;
     vec3 citySurface(sampler2D surface, vec2 uv) {
@@ -646,7 +656,7 @@ export function production(
    c=illuminate(c*(1.-.22*smoothstep(.25,.82,d)),uv);
    gl_FragColor=vec4(mix(vec3(1.),c,smoothstep(.43,.74,progress)),1.);
    }`,
-      { banner, signs, clock: 0, city: null, progress: 0, aspect: 1 },
+      { banner: null, signs: null, clock: 0, city: null, progress: 0, aspect: 1 },
     ),
   );
   texture(
@@ -671,7 +681,7 @@ export function production(
  vec3 c=citySurface(city,uv);
  float d=length((uv-.5)*vec2(2.,1.))*zoom;
  gl_FragColor=vec4(illuminate(c*(1.-.22*smoothstep(.25,.82,d)),uv),1.);}`,
-      { banner, signs, clock: 0, city: null, aspect: 1, zoom: 1, pan: vec() },
+      { banner: null, signs: null, clock: 0, city: null, aspect: 1, zoom: 1, pan: vec() },
     ),
   );
   texture(
@@ -870,7 +880,8 @@ export function production(
     gl.render(scenes[index], c);
   }
   function load(index: number) {
-    const work = Promise.all(jobs[index].map((start) => start())).then(
+    if (index >= 4) ensureCityGraphics();
+    const work = mapLimited(jobs[index], index === 0 ? 4 : 3).then(
       async () => {
         if (closed) return;
         if (index === 3)
@@ -880,6 +891,7 @@ export function production(
           );
         if (index === 2) await refractionPass.warm(gl);
         if (closed) return;
+        uploads.drain();
         await gl.compileAsync(scenes[index], cameras[index]);
         if (closed) return;
         loaded.add(index);
