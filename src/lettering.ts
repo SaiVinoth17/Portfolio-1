@@ -106,14 +106,20 @@ export function lettering() {
  }
  void main(){
  vec2 uv=region.xy+region.zw*(turn?vec2(coord.y,1.-coord.x):coord);
- vec4 ink=sampleInk(uv);
+ vec4 ink=sampleInk(uv)*1.35;
+ float wSum=1.35;
  if(radius>.00001){
- for(int i=0;i<6;i++){
- float a=float(i)*1.04719755;
- ink+=sampleInk(uv+vec2(cos(a),sin(a))*radius);
+   // 12-tap dual-ring Vogel/golden-angle bokeh disk removes 6-copy hexagonal ringing ghosting.
+   for(int i=0;i<12;i++){
+     float fi=float(i);
+     float ring=fi<5. ? .48 : 1.;
+     float a=fi*2.39996323;
+     float w=fi<5. ? .85 : .55;
+     ink+=sampleInk(uv+vec2(cos(a),sin(a))*radius*ring)*w;
+     wSum+=w;
+   }
  }
- ink/=7.;
- }
+ ink/=wSum;
  gl_FragColor=vec4(ink.rgb/max(ink.a,.001),ink.a*opacity);
  }`,
         });
@@ -145,7 +151,7 @@ export function lettering() {
             mesh.scale.set(2 * scale, ((2 * scale * h) / w) * aspect, 1);
             mesh.position.set(cx * (aspect < 1 ? 0.85 : 2), cy * 2, 0);
             uniforms.opacity.value = focus;
-            uniforms.radius.value = (1 - focus) * 0.005;
+            uniforms.radius.value = (1 - focus) * 0.0038;
             return true;
           },
         };

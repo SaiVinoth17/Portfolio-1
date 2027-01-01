@@ -211,6 +211,19 @@ export function production(
     (map) => (gardenU.uAtlas.value = map),
   );
   const mint = new T.MeshMatcapMaterial({ side: T.DoubleSide });
+  // Add sculpted jade-porcelain Fresnel rim and subtle crevice contrast to the matcap hand
+  // so it sits naturally beside the photographically baked human hand.
+  mint.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <dithering_fragment>",
+      `{
+        vec3 nrm = normalize(vNormal);
+        float rim = pow(1.0 - clamp(abs(nrm.z), 0.0, 1.0), 2.4);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb * 0.94, gl_FragColor.rgb * 1.18 + vec3(0.10, 0.34, 0.20), rim * 0.42);
+      }
+      #include <dithering_fragment>`,
+    );
+  };
   texture(0, "textures/matcap-hand.webp", (map) => {
     map.colorSpace = T.SRGBColorSpace;
     mint.matcap = map;
@@ -451,13 +464,42 @@ export function production(
     red.uHasVideo.value = T.MathUtils.lerp(red.uHasVideo.value, ready, ready ? 0.18 : 1);
   });
   texture(2, "textures/stage2_background2.webp", (m) => (red.velvet.value = m));
+  // Procedural studio environment map (zero download bytes) gives Stage 2 glass shards
+  // crisp warm-crimson + cool-sky specular reflections instead of flat metalness gray.
+  const envCanvas = document.createElement("canvas");
+  envCanvas.width = 128;
+  envCanvas.height = 64;
+  const ectx = envCanvas.getContext("2d")!;
+  const eg = ectx.createLinearGradient(0, 0, 0, 64);
+  eg.addColorStop(0, "#d8f0ff");
+  eg.addColorStop(0.45, "#2b1012");
+  eg.addColorStop(1, "#6b1210");
+  ectx.fillStyle = eg;
+  ectx.fillRect(0, 0, 128, 64);
+  ectx.fillStyle = "rgba(255,245,235,0.95)";
+  ectx.fillRect(14, 8, 22, 10);
+  ectx.fillRect(88, 12, 18, 8);
+  const envTex = new T.CanvasTexture(envCanvas);
+  envTex.mapping = T.EquirectangularReflectionMapping;
+  envTex.colorSpace = T.SRGBColorSpace;
+  const pmrem = new T.PMREMGenerator(gl);
+  const studioEnv = pmrem.fromEquirectangular(envTex);
+  scenes[2].environment = studioEnv.texture;
+  envTex.dispose();
+  pmrem.dispose();
+  textures.add(studioEnv.texture);
+
   const glass = new T.MeshPhysicalMaterial({
     side: T.DoubleSide,
     transparent: true,
-    opacity: 0.3,
-    color: 0xc8e9ff,
-    metalness: 0.45,
-    roughness: 0.12,
+    opacity: 0.24,
+    color: 0xe8f6ff,
+    metalness: 0.08,
+    roughness: 0.06,
+    clearcoat: 1,
+    clearcoatRoughness: 0.05,
+    reflectivity: 1,
+    envMapIntensity: 1.5,
     depthWrite: false,
   });
   scenes[2].add(new T.HemisphereLight(0xffffff, 0xff3022, 2.5));
@@ -645,12 +687,13 @@ export function production(
       vec2 q=(uv-.5)*vec2(2.,1.);
       float shaft = (1.-smoothstep(.10,.14,abs(q.x)))*smoothstep(-.025,.10,q.y)*(1.-smoothstep(.16,.32,q.y));
       float column=.55+.18*sin(q.x*434.+clock)+.07*cos(q.x*781.-clock);
-      vec3 glow=vec3(.29,1.,.12)*(.73*exp(-123.*dot(q,q))+shaft*column*.22)*glowAmt;
+      // Restrained volumetric emerald-mint glow keeps dome louvers, pools, and signage sharp.
+      vec3 glow=vec3(.22,.96,.44)*(.36*exp(-68.*dot(q,q))+shaft*column*.13)*glowAmt;
       float x=q.x/.118;
       float y=(q.y+.039*sqrt(max(0.,1.-x*x)))/.038+.5;
       float ink=texture2D(banner,vec2(asin(clamp(x,-1.,1.))*.15915+clock*.043,y)).a;
       ink*=(1.-smoothstep(.92,1.,abs(x)))*step(0.,y)*step(y,1.);
-      return mix(c*mix(1.,.76,glowAmt)+glow,vec3(.005,.055,.012),ink*.87*glowAmt);
+      return mix(c*mix(1.,.86,glowAmt)+glow,vec3(.008,.055,.018),ink*.82*glowAmt);
     }`;
   const aerial = quad(
     scenes[4],
@@ -689,7 +732,7 @@ export function production(
  vec2 uv=.5+(vUv-.5)*size+pan*(1.-size)*.5;
  vec3 c=citySurface(city,uv);
  float d=length((uv-.5)*vec2(2.,1.))*zoom;
- gl_FragColor=vec4(illuminate(c*(1.-.22*smoothstep(.25,.82,d)),uv,1.),1.);}`,
+ gl_FragColor=vec4(illuminate(c*(1.-.18*smoothstep(.28,.86,d)),uv,1.),1.);}`,
       { banner: null, signs: null, clock: 0, city: null, aspect: 1, zoom: 1, pan: vec() },
     ),
   );

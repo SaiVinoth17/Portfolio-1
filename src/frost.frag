@@ -115,5 +115,8 @@ void main() {
   frostAlpha = max(frostAlpha, meltRim * uOpacity * 0.88);
 
   vec3 finalRGB = scene.rgb * (1.0 - frostAlpha) + frostColor * frostAlpha;
+  // Subtle icy edge depth vignette draws focus straight onto the sculpted hand & orbit.
+  float edgeVig = smoothstep(0.36, 0.86, length(vUv - 0.5)) * 0.24 * frostAlpha;
+  finalRGB = mix(finalRGB, finalRGB * vec3(0.76, 0.88, 0.86), edgeVig);
   gl_FragColor  = vec4(finalRGB, scene.a);
 }
