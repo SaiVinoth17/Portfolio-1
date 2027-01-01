@@ -57,3 +57,15 @@ test("GPU timing is asynchronous and discards disjoint intervals", () => {
   assert.equal(queries.size,0);
   assert.equal(gpuClock({getExtension:()=>null}),null);
 });
+
+test("4K SSAA doubles desktop resolution within the hardware and UHD budgets", () => {
+  const ratio = (device = hardware, w = 1920, h = 1080) =>
+    dimensions("ssaa", device, w, h, 1).ratio;
+  assert.equal(ratio(), 2);
+  assert.equal(ratio(hardware, 2560, 1440), 1.5);
+  assert.equal(ratio(hardware, 3840, 2160), 1);
+  assert.equal(ratio({...hardware, limit: 1920}), 1);
+  assert.equal(ratio({...hardware, limited: true}), 1);
+  assert.equal(ratio({...hardware, compact: true}), 1);
+  assert.equal(dimensions("auto", {...hardware, auto: "ultra"}, 1920, 1080, 1).ratio, 1);
+});
