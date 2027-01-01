@@ -139,7 +139,20 @@ export function direct(
     }
   }
   window.addEventListener("keydown", key);
+  // GSAP's global lag smoothing compresses long frames. Drive only these
+  // camera moves from elapsed foreground time, leaving other animation alone.
   let flight: gsap.core.Tween | undefined;
+  let elapsed = 0, lastTick = 0;
+  function visibility() {
+    if (flight && document.hidden) elapsed += performance.now() - lastTick;
+    lastTick = performance.now();
+  }
+  document.addEventListener("visibilitychange", visibility);
+  function startFlight(tween: gsap.core.Tween) {
+    elapsed = 0;
+    lastTick = performance.now();
+    flight = tween.pause();
+  }
   function cross() {
     if (crossing || chapter >= chapters.length - 1) return;
     const { duration } = chapters[chapter];
@@ -160,7 +173,8 @@ export function direct(
       finish();
       return;
     }
-    flight = gsap.to(camera, {
+    startFlight(gsap.to(camera, {
+      paused: true,
       unit: end,
       duration,
       ease: (t: number) => t * t * (3 - 2 * t),
@@ -169,10 +183,12 @@ export function direct(
         window.scrollTo(0, px(current));
       },
       onComplete: finish,
-    });
+    }));
   }
   function restart() {
     flight?.kill();
+    flight = undefined;
+    window.dispatchEvent(new Event("cityreset"));
     lenis.stop();
     crossing = prompt = false;
     chapter = current = target = 0;
@@ -196,7 +212,8 @@ export function direct(
     travel.departure = -1;
     const end = destChapter === 5 ? total : chapters[destChapter].start;
     const camera = { unit: current };
-    flight = gsap.to(camera, {
+    startFlight(gsap.to(camera, {
+      paused: true,
       unit: end,
       duration: 1.15,
       ease: "power2.inOut",
@@ -211,7 +228,7 @@ export function direct(
         lenis.start();
         resume();
       },
-    });
+    }));
   }
   function resize() {
     lenis.resize();
@@ -227,8 +244,18 @@ export function direct(
   const hero = document.querySelector<HTMLElement>(".journey .hero")!;
   const buttons = hero.querySelectorAll("button");
   const tick = () => {
-    lenis.raf(performance.now());
-    if (crossing) return;
+    const now = performance.now();
+    lenis.raf(now);
+    if (crossing) {
+      if (!flight || document.hidden) return;
+      // A pending stage must finish loading before the camera can outrun it.
+      if (travel.requested <= travel.limit) elapsed += now - lastTick;
+      lastTick = now;
+      const progress = Math.min(1, elapsed / (1000 * flight.duration()));
+      flight.progress(progress);
+      if (progress === 1) flight = undefined;
+      return;
+    }
     const { start, end, hold } = chapters[chapter];
     const raw = units();
     current = gsap.utils.clamp(start, end, raw);
@@ -328,6 +355,7 @@ export function direct(
     },
     dispose() {
       flight?.kill();
+      document.removeEventListener("visibilitychange", visibility);
       history.scrollRestoration = previousRestore;
       document.documentElement.classList.remove("guided");
       window.removeEventListener("keydown", key);

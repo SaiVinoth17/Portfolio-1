@@ -125,7 +125,7 @@ function air(scene: T.Scene, embers: boolean) {
     u.uPixelRatio.value = dpr;
     u.uZOffset.value = 67.5 * unit((t - 0.35) / 0.65);
     u.uOpacity.value = embers
-      ? Math.min(unit((t-.055) / 0.075), unit((0.35 - t) / 0.15))
+      ? Math.min(unit((t - .045) / .07), unit((.38 - t) / .16))
       : unit((t - 0.385) / 0.07) * (0.12 + 0.55 * unit((t - 0.8) / 0.15));
     points.visible = u.uOpacity.value > 0;
   };

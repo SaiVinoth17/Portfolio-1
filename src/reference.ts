@@ -273,7 +273,7 @@ export function production(
     }
     // Enter on the fingertip close-up and pull back as the shards rise.
     if (p < 1.66) return .03 * smooth(p, 1.49, 1.66);
-    const glass = p < 2 ? (p - 1.66) / .68 : .5 + (p - 2) / .8;
+    const glass = p < 2 ? Math.max(0, p - 1.69) / .62 : .5 + (p - 2) / .8;
     return T.MathUtils.lerp(.03, .903, unit(glass));
   };
   let lastRig = -1;
@@ -488,6 +488,8 @@ export function production(
     roughness: 0.12,
     depthWrite: false,
   });
+  // Thin transparent fracture faces share a single double-sided draw.
+  glass.forceSinglePass = true;
   scenes[2].add(new T.HemisphereLight(0xffffff, 0xff3022, 2.5));
   const lamp = new T.DirectionalLight(0xffbe89, 4);
   lamp.position.set(1, 3, 4);
@@ -572,7 +574,9 @@ export function production(
       // Keep the distant vanishing point clear until the last caption recedes.
       foil.opacity = Math.max(smooth(t, .95, 1), smooth(hold, 0, .3));
       chain.visible = foil.opacity > 0;
-      exit.scale.setScalar(.28 + .72 * foil.opacity);
+      const aperture = innerWidth <= 768 ? .66 : .84;
+      chain.scale.set(aperture, aperture, 1);
+      exit.scale.setScalar(aperture * (.28 + .72 * foil.opacity));
       exit.visible = t >= 0.85;
       chain.rotation.z = -0.91 + gate * gate * 2.5;
       light.position.set(0, 0, c.position.z + 1.4);
@@ -585,8 +589,8 @@ export function production(
       u.uPulseGain.value = 6 * (1 + 1.5 * hold);
       u.uBandOrigin.value = chain.position.z;
       u.uPlaneGlowZ.value = c.position.z + 7;
-      u.uPlaneGlowStrength.value = 0.9 + gate * 9;
-      u.uPlaneGlowWidth.value = 2 + gate * 6;
+      u.uPlaneGlowStrength.value = 0.72 + gate * 8;
+      u.uPlaneGlowWidth.value = 1.7 + gate * 5.4;
     });
   });
   const tunnel = quad(
@@ -693,8 +697,8 @@ export function production(
    vec2 uv=.5+(vUv-.5)*min(vec2(aspect*.5,2./aspect),1.)/(1.+1.52*smoothstep(0.,.61,progress));
    vec3 c=citySurface(city,uv);
    float d=length((vUv-.5)*vec2(aspect,1.));
-   c=illuminate(c*(1.-.22*smoothstep(.25,.82,d)),uv,smoothstep(.982,1.,progress));
-   gl_FragColor=vec4(mix(vec3(1.),c,smoothstep(.13,.51,progress)),1.);
+   c=illuminate(c*(1.-.22*smoothstep(.25,.82,d)),uv,smoothstep(.994,1.,progress));
+   gl_FragColor=vec4(mix(vec3(1.),c,smoothstep(.11,.45,progress)),1.);
    }`,
       { banner: null, signs: null, clock: 0, city: null, progress: 0, aspect: 1 },
     ),

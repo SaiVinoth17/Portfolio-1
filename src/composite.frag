@@ -72,7 +72,7 @@ void main(){
  if(stage==1.) focus=1.-smoothstep(1.34,1.59,z)+smoothstep(1.66,1.82,z);
  if(stage==2. && z<2.6) focus=1.-smoothstep(2.4,2.6,z);
  float paperFocus=smoothstep(2.60,2.67,z)*(1.-smoothstep(3.13,3.18,z));
- blur=mix(blur,smoothstep(.24,.64,d),paperFocus);
+ blur=mix(blur,smoothstep(.28,.69,d),paperFocus);
  color=mix(color,texture2D(blurred,a).rgb,blur*focus);
  // The engraved oval opens onto the reaching hand before the notes ignite.
  if(z>2.45 && z<2.69){
@@ -105,10 +105,12 @@ void main(){
  }
  // Let the paper silhouettes fall into shadow as the tunnel approaches.
  float shadow=smoothstep(2.94,3.1,z)*(1.-smoothstep(3.26,3.41,z));
- color*=1.-.62*shadow;
+ // Keep moving paper readable before the tunnel closes down.
+ float sheets=smoothstep(2.96,3.07,z)*(1.-smoothstep(3.20,3.30,z));
+ color*=1.-(.62-.19*sheets)*shadow;
  // Hold the introductory white field until the first reach.
  if(z>.48 && z<.94) {
-   float veil=1.-smoothstep(.695,.91,z);
+   float veil=1.-smoothstep(.635,.83,z);
    flash=max(flash,smoothstep(.48,.56,z)*veil);
  }
  // Roll bright shafts and fire into white without clipping each channel.
@@ -120,8 +122,8 @@ void main(){
  color=mix(color,vec3(1.),flash);
  color=pow(max(color,vec3(0.)),vec3(.45455));
  if(z>3.66 && z<4.38){
-   float clouds=smoothstep(3.66,3.76,z)*(1.-smoothstep(4.04,4.38,z));
-   color=mix(color,vec3(1.),clouds*.42*(1.-smoothstep(.14,.72,d)));
+   float clouds=smoothstep(3.66,3.76,z)*(1.-smoothstep(3.98,4.29,z));
+   color=mix(color,vec3(1.),clouds*.33*(1.-smoothstep(.14,.72,d)));
  }
  // Diffuse sunlight through the out-of-focus perimeter of the garden.
  float mist=soft*smoothstep(.18,.68,d)*smoothstep(.73,.95,z);

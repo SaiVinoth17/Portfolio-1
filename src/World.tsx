@@ -126,6 +126,7 @@ function build(el: HTMLDivElement, { fail, onProgress }: WorldProps) {
     disposed = false,
     started = false,
     playing = false;
+  let mapOnly = false;
   let sceneWidth = 1, sceneHeight = 1, levels = 2, lastDpr = 0;
   function resize() {
     const w = Math.max(1, el.clientWidth), h = Math.max(1, el.clientHeight);
@@ -139,10 +140,14 @@ function build(el: HTMLDivElement, { fail, onProgress }: WorldProps) {
     const canvas = gl.domElement;
     canvas.style.width = w + "px";
     canvas.style.height = h + "px";
-    sceneWidth = Math.max(1, Math.round(canvas.width * quality.scale));
-    sceneHeight = Math.max(1, Math.round(canvas.height * quality.scale));
+    // Once the expensive layers have gone, protect fine map detail.
+    // Keep headroom at UHD without changing the budget for the next replay.
+    const floor = canvas.width * canvas.height <= 1920 * 1080 ? 1 : 0.84;
+    const scale = mapOnly ? Math.max(floor, quality.scale) : quality.scale;
+    sceneWidth = Math.max(1, Math.round(canvas.width * scale));
+    sceneHeight = Math.max(1, Math.round(canvas.height * scale));
     // Avoid multisampled HDR attachments at UHD. Use the edge filter there instead.
-    const msaaSamples = !device.limited && !device.compact && output.name !== "hd"
+    const msaaSamples = !mapOnly && !device.limited && !device.compact && output.name !== "hd"
       && quality.scale === 1 && canvas.width * canvas.height <= 1920 * 1080
       ? (supported.length ? Math.min(...supported) : 0) : 0;
     for (const target of targets) {
@@ -160,7 +165,7 @@ function build(el: HTMLDivElement, { fail, onProgress }: WorldProps) {
     u.texel.value.set(1 / sceneWidth, 1 / sceneHeight);
     u.filterEdges.value = !msaaSamples;
     (window as unknown as Record<string, unknown>).__AEVION_QUALITY__ = {
-      mode, preset: output.name, tier: quality.tier, scale: quality.scale,
+      mode, preset: output.name, tier: quality.tier, scale,
       gpu: device.gpu, timing: timer ? "gpu" : "frame", devicePixelRatio: lastDpr,
       effectiveDpr: sceneWidth / w, css: w + "x" + h,
       buffer: canvas.width + "x" + canvas.height, scene: sceneWidth + "x" + sceneHeight,
@@ -214,7 +219,11 @@ function build(el: HTMLDivElement, { fail, onProgress }: WorldProps) {
   window.addEventListener("pointerup", up, options);
   window.addEventListener("pointercancel", up, options);
   window.addEventListener("cityzoom", zoom, options);
-  el.addEventListener("webglcontextlost", fail, options);
+  // Context loss does not bubble to the canvas wrapper.
+  gl.domElement.addEventListener("webglcontextlost", () => {
+    cancelAnimationFrame(frame);
+    fail();
+  }, options);
   const stick = new T.Vector2();
   window.addEventListener(
     "citystick",
@@ -247,7 +256,9 @@ function build(el: HTMLDivElement, { fail, onProgress }: WorldProps) {
     const dt = Math.min(0.1, time - previous);
     const gpuMs = timer?.begin();
     const cost = gpuMs ?? ms - previous * 1000;
-    if (lastDpr !== devicePixelRatio ||
+    const mapChanged = mapOnly !== (p >= 4.8);
+    mapOnly = p >= 4.8;
+    if (mapChanged || lastDpr !== devicePixelRatio ||
         (previous && !document.hidden && quality.sample(cost, !!timer))) resize();
     previous = time;
     if (started) reel.advance(travel.requested, fail);

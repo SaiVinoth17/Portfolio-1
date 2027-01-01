@@ -156,7 +156,7 @@ export function refraction(
     });
     return (p: number, t: number, m: T.Vector2) => {
       const s = T.MathUtils.clamp(
-        p < 2 ? (p - 1.66) / 0.68 : 0.5 + (p - 2) / 0.8,
+        p < 2 ? Math.max(0, p - 1.69) / 0.62 : 0.5 + (p - 2) / 0.8,
         0,
         1,
       );
@@ -234,7 +234,7 @@ export function refraction(
   }
   async function warm(renderer: T.WebGLRenderer) {
     await Promise.all(
-      [foreground, background, post].map((scene) =>
+      [foreground, background, post, captions].map((scene) =>
         renderer.compileAsync(scene, camera),
       ),
     );

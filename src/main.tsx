@@ -120,7 +120,8 @@ function App() {
   useEffect(() => {
     if (project) {
       setAiOpen(false);
-      dialog.current?.showModal();
+      if (!dialog.current?.open) dialog.current?.showModal();
+      dialog.current?.scrollTo(0, 0);
       scroll.current?.stop();
     } else {
       dialog.current?.close();
@@ -222,7 +223,15 @@ function App() {
       }}
     >
       <Suspense fallback={null}>
-        <World fail={() => enable(false)} onProgress={setRemaining} />
+        <World fail={() => {
+          setReady(false);
+          setRemaining(99);
+          setCityVisible(false);
+          setMenu(false);
+          setAiOpen(false);
+          open(-2);
+          enable(false);
+        }} onProgress={setRemaining} />
       </Suspense>
       <section className="hero" aria-label="Draw an orbit">
         <div
@@ -485,6 +494,14 @@ function App() {
               ×
             </button>
             <ProjectDetails project={project} />
+            <div className="project-steps" data-lenis-prevent>
+              <button onClick={() => open((panel + buildings.length - 1) % buildings.length)}>
+                Previous project
+              </button>
+              <button onClick={() => open((panel + 1) % buildings.length)}>
+                Next project
+              </button>
+            </div>
           </article>
         )}
       </dialog>
