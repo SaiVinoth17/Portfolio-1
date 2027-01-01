@@ -97,12 +97,15 @@ void main(){
  if(soft>0.){
  float frame=mod(tick*.55,3.);
  vec3 sun=mix(shaft(floor(frame)),shaft(mod(floor(frame)+1.,3.)),smoothstep(0.,1.,fract(frame)));
- color+=sun*soft*9.*smoothstep(.73,1.2,z);
+ color+=sun*soft*14.*smoothstep(.73,1.2,z);
  }
  if(z>3.11&&z<3.63){
-   float light=smoothstep(3.11,3.28,z)*(1.-smoothstep(3.46,3.63,z));
+   float light=smoothstep(3.24,3.34,z)*(1.-smoothstep(3.46,3.63,z));
    color+=light*vec3(.79,1.,.93)*(.21*exp(-24.*d)+1.4*exp(-900.*d*d));
  }
+ // Let the paper silhouettes fall into shadow as the tunnel approaches.
+ float shadow=smoothstep(2.94,3.1,z)*(1.-smoothstep(3.26,3.41,z));
+ color*=1.-.62*shadow;
  // Hold the introductory white field until the first reach.
  if(z>.48 && z<.94) {
    float veil=1.-smoothstep(.695,.91,z);
@@ -121,8 +124,8 @@ void main(){
    color=mix(color,vec3(1.),clouds*.42*(1.-smoothstep(.14,.72,d)));
  }
  // Diffuse sunlight through the out-of-focus perimeter of the garden.
- float mist=soft*smoothstep(.14,.64,d)*smoothstep(.73,.95,z);
- color=mix(color,vec3(.83,.94,.92),.39*mist);
+ float mist=soft*smoothstep(.18,.68,d)*smoothstep(.73,.95,z);
+ color=mix(color,vec3(.83,.94,.92),.31*mist);
  // Keep the center readable while the garden darkens under pressure.
  float pressure=smoothstep(0.,1.,gardenHold)*smoothstep(.94,1.12,z)*(1.-smoothstep(1.38,1.59,z));
  color*=1.-pressure*mix(.23,.53,smoothstep(.05,.76,d));

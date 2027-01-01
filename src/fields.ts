@@ -269,7 +269,8 @@ export function paperField(
       );
       uniforms.uTime.value = time;
       uniforms.uShredProgress.value = unit((t - 0.45) / 0.45) * 2.5;
-      uniforms.uOpacity.value = T.MathUtils.smoothstep(t, 0.39, 0.485);
+      uniforms.uOpacity.value = T.MathUtils.smoothstep(t, 0.39, 0.485) *
+        (1 - T.MathUtils.smoothstep(t, torn ? 0.82 : 0.49, torn ? 0.95 : 0.61));
       mesh.visible = t > 0.43 && t < 0.95;
     }
   };

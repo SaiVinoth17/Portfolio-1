@@ -20,27 +20,23 @@ const beats = [
   [186.5, 1],
   [225, 1.34],
   [275, 1.66],
-  [340, 1.731],
-  [400, 1.824],
-  [470, 2.013],
-  [525, 2.19],
-  [552, 2.4],
-  [575, 2.6],
-  [597, 2.672],
-  [720, 2.955],
-  [757, 3],
-  [800, 3.109],
-  [830, 3.148],
-  [883, 3.26],
-  [900, 3.34],
-  [950, 3.66],
-  [1134, 4],
-  [1260, 4.38],
-  [1318, 4.8],
+  // Glass occupies 250 units. The midpoint drives both the rig and shard field.
+  [400, 2],
+  [525, 2.4],
+  // Glass and paper share a boundary, with no automatic flight between them.
+  [525, 2.6],
+  [707, 3],
+  [833.1, 3.26],
+  [850, 3.34],
+  [900, 3.66],
+  [1084, 4],
+  [1210, 4.38],
+  [1268, 4.8],
+  [1318, 5],
   [1368, 5],
 ];
-function position(progress: number) {
-  const u = progress * 1368;
+function position(u: number, chapter: number) {
+  if (chapter === 3 && u === 525) return 2.6;
   for (let i = 1; i < beats.length; i++) {
     const [end, b] = beats[i],
       [start, a] = beats[i - 1];
@@ -53,9 +49,9 @@ function position(progress: number) {
 const chapters = [
   { start: 0, end: 0, duration: 3.5, hold: false },
   { start: 50, end: 225, duration: 3, hold: true },
-  { start: 275, end: 552, duration: 1.25, hold: false },
-  { start: 575, end: 900, duration: 3, hold: true },
-  { start: 950, end: 1318, duration: 0, hold: false },
+  { start: 275, end: 525, duration: 0, hold: false },
+  { start: 525, end: 850, duration: 3, hold: true },
+  { start: 900, end: 1268, duration: 0, hold: false },
   { start: 1318, end: 1368, duration: 0, hold: false },
 ];
 const total = 1368;
@@ -242,12 +238,13 @@ export function direct(
       window.scrollTo(0, px(current));
       lenis.resize();
     }
+    const advanceAt = start + (end - start) * 0.99;
     if (
       chapter > 0 &&
       chapter < 5 &&
       !hold &&
-      px(end - current) <= 0.6 &&
-      travel.limit >= position(end / total)
+      current >= advanceAt &&
+      travel.limit >= position(end, chapter)
     )
       cross();
   };
@@ -258,8 +255,7 @@ export function direct(
   const render = () => {
     const { start, end, hold } = chapters[chapter];
     const unit = crossing ? current : gsap.utils.clamp(start, end, units());
-    const progress = unit / total;
-    travel.requested = position(progress);
+    travel.requested = position(unit, chapter);
     const p = Math.min(travel.limit, travel.requested);
     travel.position = p;
     const transit = p - Math.floor(p);
@@ -289,8 +285,8 @@ export function direct(
     prompt =
       hold &&
       !crossing &&
-      p >= position(start / total) &&
-      travel.limit >= position(end / total) &&
+      p >= position(start, chapter) &&
+      travel.limit >= position(end, chapter) &&
       fraction > (prompt ? 0.9 : 0.95);
     const inCity = chapter === 5 && p > 4.84;
     if (inCity !== prevCity) {

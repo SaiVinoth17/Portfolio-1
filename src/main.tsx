@@ -251,7 +251,7 @@ function App() {
         <section key={title} aria-label={title} className="screen">
           {(i === 0 || i === 2) && (
             <FlightButton
-              duration={1500}
+              duration={i === 0 ? 3000 : 1500}
               onTravel={() => scroll.current?.completeHold(i + 1)}
             >
               TAP

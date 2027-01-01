@@ -214,8 +214,13 @@ export function production(
     (map) => (gardenU.uAtlas.value = map),
   );
   const mint = new T.MeshMatcapMaterial({ side: T.DoubleSide });
+  // Separate material so the garden reveal cannot dim the loader on replay.
+  const reachingHand = new T.MeshMatcapMaterial({ transparent: true, side: T.FrontSide });
+  const reach = (p: number) => smooth(gardenTime(p), .78, .97);
   texture(0, "textures/matcap-hand.webp", (map) => {
     map.colorSpace = T.SRGBColorSpace;
+    reachingHand.matcap = map;
+    reachingHand.needsUpdate = true;
     mint.matcap = map;
     mint.needsUpdate = true;
   });
@@ -268,8 +273,8 @@ export function production(
     }
     // Enter on the fingertip close-up and pull back as the shards rise.
     if (p < 1.66) return .03 * smooth(p, 1.49, 1.66);
-    if (p < 2) return T.MathUtils.lerp(.03, .61, (p - 1.66) / .34);
-    return T.MathUtils.lerp(.61, .929, unit((p - 2) / .4));
+    const glass = p < 2 ? (p - 1.66) / .68 : .5 + (p - 2) / .8;
+    return T.MathUtils.lerp(.03, .903, unit(glass));
   };
   let lastRig = -1;
   const rigPhase = [0, 0, 0];
@@ -293,7 +298,7 @@ export function production(
         const f = rigPhase[i];
         m.uniforms.uRippleTime.value = travel.pose * 3;
         m.uniforms.uRippleIntensity.value = i === 1 ? travel.pose : 0;
-        m.uniforms.uOpacity.value = i === 2 ? 1 - smooth(p, 2.28, 2.4) : 1;
+        m.uniforms.uOpacity.value = i === 2 ? 1 - smooth(p, 2.36, 2.4) : reach(p);
         m.uniforms.uRippleHw.value = 0.75 - 0.55 * travel.pose;
         scrub(i === 1 ? f : (f * 16.33333333) / 15.54166667);
         const frames = handFrames[i - 1],
@@ -349,8 +354,12 @@ export function production(
       });
     });
   }
-  model(1, "models/fancy_hand_2", mint, (_, scrub) =>
-    updates[1].push(() => scrub(rigPhase[1])),
+  model(1, "models/fancy_hand_2", reachingHand, (root, scrub) =>
+    updates[1].push((p) => {
+      reachingHand.opacity = reach(p);
+      root.visible = reachingHand.opacity > 0;
+      scrub(rigPhase[1]);
+    }),
   );
   const trail = document.createElement("canvas");
   trail.width = 768;
@@ -560,7 +569,11 @@ export function production(
         (0.65 - 34.6 * (1 - t)) *
           smooth(t, 0.88, 0.95) *
           (1 - smooth(gate, 0, 0.35));
-      chain.visible = exit.visible = t >= 0.85;
+      // Keep the distant vanishing point clear until the last caption recedes.
+      foil.opacity = Math.max(smooth(t, .95, 1), smooth(hold, 0, .3));
+      chain.visible = foil.opacity > 0;
+      exit.scale.setScalar(.28 + .72 * foil.opacity);
+      exit.visible = t >= 0.85;
       chain.rotation.z = -0.91 + gate * gate * 2.5;
       light.position.set(0, 0, c.position.z + 1.4);
       exit.position.set(0, 0, c.position.z + 5.6);

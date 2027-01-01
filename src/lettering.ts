@@ -23,9 +23,9 @@ const garden: Cue[] = [
 const paper: Cue[] = [
   [0, 372, 365, 186, 0.04, 0.3, 0.30, -0.2, -0.10],
   [506, 604, 594, 355, 0.3, 0.42, 0.55],
-  [364, 372, 337, 186, 0.42, 0.6, 0.32, -0.18, 0.14],
-  [0, 1023, 483, 169, 0.5, 0.6, 0.35, 0.18, -0.14],
-  [0, 744, 473, 279, 0.6, 0.665, 0.46],
+  [364, 372, 337, 186, 0.42, 0.59, 0.32, -0.18, 0.14],
+  [0, 1023, 483, 169, 0.5, 0.59, 0.35, 0.18, -0.14],
+  [0, 744, 473, 279, 0.585, 0.665, 0.37],
   [775, 0, 522, 326, 0.665, 0.805, 0.54],
   [771, 1542, 667, 221, 0.805, 0.87, 0.38],
   [700, 372, 332, 232, 0.87, 0.99, 0.25, -0.23, 0.21],
@@ -130,9 +130,11 @@ export function lettering() {
             if (!mesh.visible) return false;
             const focus = T.MathUtils.smoothstep(phase, 0, 1);
             const travel = (local - start) / (end - start);
+            const titleScale = items === sky ? 0.64
+              : items === paper ? (start < 0.87 ? 0.92 : 1.2) : 1;
             const span = Math.min(
               size *
-                (clock === paperTime ? 1.42 : 1) *
+                titleScale *
                 Math.max(1, 1.36 / aspect),
               start < 0 && clock === gardenTime ? 0.89 : 0.87,
               (0.65 * w) / h / aspect,
