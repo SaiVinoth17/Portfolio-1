@@ -20,7 +20,7 @@ vec3 resolveScene(vec2 uv, vec3 center){
  vec3 detail=center-(l+r+b+t)*.25;
  return mix(clamp(center+.14*detail,lo,hi),mix(center,pair,.28),edge);
 }
-uniform float progress,aspect,tick,stage,positionOnTrack;
+uniform float progress,aspect,tick,stage,positionOnTrack,gardenHold;
 float hash(vec2 p){vec3 v=fract(p.xyx*vec3(.1031,.1030,.0973)); v+=dot(v,v.yzx+33.33);return fract((v.x+v.y)*v.z);}
 vec3 shaft(float slot){
  vec2 coord=(vUv-.5)*min(vec2(aspect/1.777,1.777/aspect),1.)+.5;
@@ -49,8 +49,12 @@ void main(){
    blend=smoothstep(.1,.87,t);
    blur+=.28*smoothstep(.05,.58,d)*sin(3.14159*t);
  }else if(stage==3.){
-   flash=smoothstep(.45,.85,t)*(1.-smoothstep(.86,1.,t));
-   blend=smoothstep(.78,.99,t);
+   // Sweep a soft light front from the vanishing point to the corners.
+   float radius=d/(.5*length(vec2(aspect,1.)));
+   float front=1.48*smoothstep(.36,1.,t)-radius;
+   float core=1.-smoothstep(.03,.32,front);
+   flash=smoothstep(.36,.55,t)*smoothstep(-.18,.04,front)*core;
+   blend=smoothstep(.01,.29,front);
  }
  vec4 source=texture2D(fromScene,a);
  vec3 color=source.rgb;
@@ -119,6 +123,9 @@ void main(){
  // Diffuse sunlight through the out-of-focus perimeter of the garden.
  float mist=soft*smoothstep(.14,.64,d)*smoothstep(.73,.95,z);
  color=mix(color,vec3(.83,.94,.92),.39*mist);
+ // Keep the center readable while the garden darkens under pressure.
+ float pressure=smoothstep(0.,1.,gardenHold)*smoothstep(.94,1.12,z)*(1.-smoothstep(1.38,1.59,z));
+ color*=1.-pressure*mix(.23,.53,smoothstep(.05,.76,d));
  float crimson=smoothstep(1.45,1.66,z)*(1.-smoothstep(2.4,2.6,z));
  color*=1.-(.12+.49*crimson)*dot(q,q)*(1.-flash);
  color*=1.-vec3(.06,.12,.08)*crimson;
