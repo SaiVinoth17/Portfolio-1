@@ -79,13 +79,13 @@ export function refraction(
     uNormalMask: { value: mask.texture },
     uRefractionMap: { value: null as T.Texture | null },
     uRefraction: { value: 0.25 },
-    uDispersion: { value: 0.15 },
+    uDispersion: { value: 0.34 },
     uMapStrength: { value: 2 },
     uMapScale: { value: new T.Vector2(1, 1) },
     uTintColor: { value: new T.Vector3(1, 1, 1) },
     uFresnelPower: { value: 10 },
     uPixelSize: { value: new T.Vector2() },
-    uEdgeHighlight: { value: 0.15 },
+    uEdgeHighlight: { value: 0.8 },
   };
   const shader = new T.ShaderMaterial({
     uniforms: u,

@@ -1,7 +1,7 @@
 import { detectQualityPreset, frameBudget } from "./stream";
 import * as T from "three";
 import { useEffect, useRef } from "react";
-import { production, quad } from "./reference";
+import { cityZoom, production, quad } from "./reference";
 import { travel } from "./path";
 
 import downsample from "./down.frag?raw";
@@ -15,7 +15,11 @@ const cuts = [
   [0.78, 0.8],
   [0, 1],
 ];
-function build(el: HTMLDivElement, fail: () => void) {
+type WorldProps = {
+  fail: () => void;
+  onProgress: (remaining: number) => void;
+};
+function build(el: HTMLDivElement, { fail, onProgress }: WorldProps) {
   const gl = new T.WebGLRenderer({
     antialias: true,
     powerPreference: "high-performance",
@@ -33,7 +37,7 @@ function build(el: HTMLDivElement, fail: () => void) {
     : 0;
   const msaaSamples = Math.min(preset.msaaSamples, maxSamples);
   el.append(gl.domElement);
-  const reel = production(gl, maxAnisotropy, msaaSamples);
+  const reel = production(gl, onProgress, maxAnisotropy, msaaSamples);
   const post = new T.Scene(),
     cam = new T.Camera();
   const supportsFloatRT =
@@ -204,7 +208,7 @@ function build(el: HTMLDivElement, fail: () => void) {
   );
   window.addEventListener(
     "cityreset",
-    () => Object.assign(reel.mapState, { x: 0, y: 0, zoom: 1.12 }),
+    () => Object.assign(reel.mapState, { x: 0, y: 0, zoom: cityZoom }),
     options,
   );
   let previous = 0;
@@ -329,11 +333,11 @@ function build(el: HTMLDivElement, fail: () => void) {
     gl.domElement.remove();
   };
 }
-export default function World({ fail }: { fail: () => void }) {
+export default function World({ fail, onProgress }: WorldProps) {
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     try {
-      return build(root.current!, fail);
+      return build(root.current!, { fail, onProgress });
     } catch {
       fail();
     }

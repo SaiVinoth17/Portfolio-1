@@ -72,6 +72,7 @@ function App() {
   const [active, setActive] = useState(0);
   const { muted, mute } = useSound(immersive);
   const [panel, open] = useState(-2);
+  const [remaining, setRemaining] = useState(99);
   const [ready, setReady] = useState(false);
   const [menu, setMenu] = useState(false);
   const [cityVisible, setCityVisible] = useState(false);
@@ -208,9 +209,8 @@ function App() {
       }}
     >
       <Suspense fallback={null}>
-        <World fail={() => enable(false)} />
+        <World fail={() => enable(false)} onProgress={setRemaining} />
       </Suspense>
-      <div className="progress" />
       <section className="hero" aria-label="Draw an orbit">
         <div
           className="portal"
@@ -230,7 +230,7 @@ function App() {
             onPointerDown={(e) => e.stopPropagation()}
             onClick={begin}
           >
-            {ready ? "DRAW AN ORBIT" : "LOADING..."}
+            {ready ? "DRAW AN ORBIT" : <span aria-label="Loading">{remaining}</span>}
           </button>
         </div>
       </section>
@@ -321,16 +321,18 @@ function App() {
         </div>
       </footer>
       <header>
-        <button className="sound" aria-label={muted ? "Unmute audio" : "Mute audio"} onClick={() => mute(!muted)}>
-          {muted ? "Sound off" : "Sound on"}
+        <button className="sound" aria-pressed={!muted} aria-label={muted ? "Unmute audio" : "Mute audio"} onClick={() => mute(!muted)}>
+          <svg aria-hidden="true" width="20" height="12" viewBox="0 0 20 12">
+            <path d="M1 6 Q5 0 10 6 T19 6" stroke="currentColor" strokeWidth="1.7" fill="none" strokeLinecap="round" />
+          </svg>
         </button>
         <button
           className="status"
           onClick={() => scroll.current?.next()}
           aria-label="Advance within scene"
         >
+          <span className="progress" aria-hidden="true" />
           {active === 5 ? "AEVION WORLD" : "SCROLL"}
-          <span>⌄</span>
         </button>
         <div className="counter">
           <img src="/reference/assets/ui/xp.webp" alt="" />
@@ -395,7 +397,7 @@ function App() {
               setMenu(!menu);
             }}
           >
-            ☰
+            <span aria-hidden="true">═</span>
           </button>
         </div>
         {aiMounted && (

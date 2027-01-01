@@ -219,7 +219,7 @@ export function paperField(
         uSeed: { value: seed },
         uWaviness: { value: torn ? 0.012 + 0.008 * seed : 0.015 + 0.01 * seed },
         uMatcapStrength: { value: 1 },
-        uBrightness: { value: 1 },
+        uBrightness: { value: torn ? 1.15 : 1.35 },
         uTime: { value: 0 },
         uTexOffset: { value: new T.Vector2(x, y) },
         uTexScale: { value: new T.Vector2(w, h) },

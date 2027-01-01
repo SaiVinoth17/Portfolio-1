@@ -61,8 +61,10 @@ export function quad(scene: T.Scene, mat: T.ShaderMaterial) {
   scene.add(mesh);
   return mat.uniforms;
 }
+export const cityZoom = 1.52;
 export function production(
   gl: T.WebGLRenderer,
+  onProgress: (value: number) => void,
   anisotropy = gl.capabilities.getMaxAnisotropy(),
   msaaSamples = 0,
 ) {
@@ -263,16 +265,10 @@ export function production(
         0.3 * Math.max(pressure, smooth(p, 1.34, 1.54))
       );
     }
-    const gate = T.MathUtils.clamp((p - 1.49) / 0.17, 0, 1);
-    const handStart = 4.73333333 / 16.33333333;
-    if (p < 1.66)
-      return (gate < 0.3 ? gate : 1 - (1 - gate) ** 2 / 0.7) * handStart;
-    return (
-      handStart +
-      0.9 *
-        (1 - handStart) *
-        T.MathUtils.clamp(p < 2 ? (p - 1.66) / 0.68 : 0.5 + (p - 2) / 0.8, 0, 1)
-    );
+    // Enter on the fingertip close-up and pull back as the shards rise.
+    if (p < 1.66) return .03 * smooth(p, 1.49, 1.66);
+    if (p < 2) return T.MathUtils.lerp(.03, .61, (p - 1.66) / .34);
+    return T.MathUtils.lerp(.61, .929, unit((p - 2) / .4));
   };
   let lastRig = -1;
   const rigPhase = [0, 0, 0];
@@ -365,12 +361,31 @@ export function production(
   const ink = trail.getContext("2d")!;
   const trace = new T.CanvasTexture(trail);
   textures.add(trace);
+  // Put the studio mark behind the ice so it refracts with the hand.
+  const mark = document.createElement("canvas");
+  mark.width = 1024;
+  mark.height = 256;
+  const label = new T.CanvasTexture(mark);
+  textures.add(label);
+  const paintMark = () => {
+    const ctx = mark.getContext("2d")!;
+    ctx.clearRect(0, 0, mark.width, mark.height);
+    ctx.font = "bold 254px Supply, sans-serif";
+    ctx.fillStyle = "white";
+    ctx.fillText("AEVION", 10, 220, 1000);
+    label.needsUpdate = true;
+  };
+  paintMark();
+  document.fonts.load("254px Supply").then(() => {
+    if (!closed) paintMark();
+  });
   const ice = new T.Scene();
   const frostU = quad(
     ice,
     shader(frost, {
       tDiffuse: null,
       uTrailTexture: trace,
+      uMark: label,
       uFrostTexture: null,
       uIceNormalTxt: null,
       uFrostCoverScale: vec(1, 1),
@@ -380,7 +395,7 @@ export function production(
       uHasFrostTexture: 1,
       uHasIceNormal: 1,
       uLoadProgress: 1,
-      uDisplacement: 0.05,
+      uDisplacement: 0.065,
       uOpacity: 1,
       uMelt: 0,
       uLightIntensity: 1,
@@ -402,7 +417,8 @@ export function production(
   quad(
     scenes[0],
     shader(
-      `varying vec2 vUv;void main(){gl_FragColor=vec4(mix(vec3(.27,.68,.53),vec3(.006,.052,.03),vUv.y),1.);}`,
+      `varying vec2 vUv;void main(){gl_FragColor=vec4(mix(vec3(.075,.37,.28),vec3(.014,.11,.079),vUv.y)
+        + vec3(.43,.54,.48)*exp(-4.3*dot(vUv-vec2(.5,-.13),vUv-vec2(.5,-.13))),1.);}`,
       {},
     ),
   );
@@ -419,9 +435,8 @@ export function production(
         .multiplyScalar(2)
         .add(c.position);
       root.position.copy(cursor);
-      if (handEnter < 0) handEnter = t;
       root.position.y -=
-        3 * (Math.max(0, 1 - (t - handEnter) / 0.9) ** 3 + smooth(p, 0, 0.28));
+        3 * (Math.max(0, 1 - Math.max(0, t - handEnter - 0.65) / 0.9) ** 3 + smooth(p, 0, 0.28));
       root.scale.setScalar(6);
     }),
   );
@@ -633,16 +648,16 @@ export function production(
       return mix(texture2D(surface, uv).rgb, decal.rgb, decal.a);
     }
     uniform float clock;
-    vec3 illuminate(vec3 c, vec2 uv){
+    vec3 illuminate(vec3 c, vec2 uv, float reveal){
       vec2 q=(uv-.5)*vec2(2.,1.);
       float shaft = (1.-smoothstep(.10,.14,abs(q.x)))*smoothstep(-.025,.10,q.y)*(1.-smoothstep(.16,.32,q.y));
       float column=.55+.18*sin(q.x*434.+clock)+.07*cos(q.x*781.-clock);
-      vec3 glow=vec3(.29,1.,.12)*(.73*exp(-123.*dot(q,q))+shaft*column*.22);
+      vec3 glow=vec3(.32,1.,.24)*(.84*exp(-128.*dot(q,q))+shaft*column*.32);
       float x=q.x/.118;
       float y=(q.y+.039*sqrt(max(0.,1.-x*x)))/.038+.5;
       float ink=texture2D(banner,vec2(asin(clamp(x,-1.,1.))*.15915+clock*.043,y)).a;
       ink*=(1.-smoothstep(.92,1.,abs(x)))*step(0.,y)*step(y,1.);
-      return mix(c*.76+glow,vec3(.005,.055,.012),ink*.87);
+      return mix(c*mix(1.,.76,reveal)+glow*reveal,vec3(.005,.055,.012),ink*.87*reveal);
     }`;
   const aerial = quad(
     scenes[4],
@@ -650,11 +665,11 @@ export function production(
       `
    ${plaza} varying vec2 vUv;uniform sampler2D city;uniform float progress,aspect;
    void main(){
-   vec2 uv=.5+(vUv-.5)*min(vec2(aspect*.5,2./aspect),1.)/(1.+1.52*smoothstep(0.,1.,progress));
+   vec2 uv=.5+(vUv-.5)*min(vec2(aspect*.5,2./aspect),1.)/(1.+1.52*smoothstep(0.,.61,progress));
    vec3 c=citySurface(city,uv);
    float d=length((vUv-.5)*vec2(aspect,1.));
-   c=illuminate(c*(1.-.22*smoothstep(.25,.82,d)),uv);
-   gl_FragColor=vec4(mix(vec3(1.),c,smoothstep(.43,.74,progress)),1.);
+   c=illuminate(c*(1.-.22*smoothstep(.25,.82,d)),uv,smoothstep(.982,1.,progress));
+   gl_FragColor=vec4(mix(vec3(1.),c,smoothstep(.13,.51,progress)),1.);
    }`,
       { banner: null, signs: null, clock: 0, city: null, progress: 0, aspect: 1 },
     ),
@@ -680,7 +695,7 @@ export function production(
  vec2 uv=.5+(vUv-.5)*size+pan*(1.-size)*.5;
  vec3 c=citySurface(city,uv);
  float d=length((uv-.5)*vec2(2.,1.))*zoom;
- gl_FragColor=vec4(illuminate(c*(1.-.22*smoothstep(.25,.82,d)),uv),1.);}`,
+ gl_FragColor=vec4(illuminate(c*(1.-.22*smoothstep(.25,.82,d)),uv,1.),1.);}`,
       { banner: null, signs: null, clock: 0, city: null, aspect: 1, zoom: 1, pan: vec() },
     ),
   );
@@ -742,7 +757,12 @@ export function production(
           vec2 lightUV=(vec2(facing,n.y*.5+.5)*127.+.5)/128.;
           vec4 light=texture2D(irradiance,lightUV);
           float ao=texture2D(occlusion,origin+clamp(surface,0.,1.)*(504./1024.)).r;
-          gl_FragColor=vec4(mix(pigment*(light.rgb*ao+light.a*key),vec3(1.),.87),1.);
+          // Tint the stock before lighting so even pale folds retain their shadows.
+          vec3 stock=mix(vec3(1.),pigment,.46);
+          // Cloud bounce fills recesses that the directional probe cannot see.
+          vec3 bounce=vec3(.40,.47,.53)*(.9-.1*n.y);
+          vec3 diffuse=mix(bounce,light.rgb,ao)+light.a*key*mix(.45,1.,ao);
+          gl_FragColor=vec4(stock*diffuse,1.);
         }`,
     });
     model(4, "origami/" + name, mat, (root, scrub) => {
@@ -774,12 +794,16 @@ export function production(
     occlusion.value = map;
   });
   let last = 0;
+  const previousPoint = vec();
+  let hasPoint = false;
   const pins = Array.from(document.querySelectorAll<HTMLElement>(".city-pins > *"));
   const locations = [...buildings.map(({ roof }) => roof), [1210, 185]]
     .map(([x, y]) => [x / 1800, 1 - y / 900]);
-  const mapState = { x: 0, y: 0, zoom: 1.12 };
+  const mapState = { x: 0, y: 0, zoom: cityZoom };
   const panTarget = vec();
+  let lastCityFrame = 0;
   const clearTrail = () => {
+    hasPoint = false;
     ink.clearRect(0, 0, 768, 512);
     trace.needsUpdate = true;
   };
@@ -798,6 +822,8 @@ export function production(
     c.updateProjectionMatrix();
     pointer.copy(mouse);
     if (index === 0) {
+      if (handEnter < 0) handEnter = time;
+      frostU.uLoadProgress.value = p > 0 || tracing ? 1 : unit((time - handEnter) / 1.2);
       frostU.uAspect.value = aspect;
       frostU.uFrostCoverScale.value.set(
         Math.min(1, aspect),
@@ -806,24 +832,32 @@ export function production(
       frostU.uMelt.value = smooth(p, 0.18, 0.55) * 1.4;
       frostU.uCenterWhite.value = smooth(p, 0, 0.49) * 1.9;
       if (time - last > 0.024) {
+        const fade = 1 - Math.exp(-1.9 * (time - last));
         last = time;
         ink.globalCompositeOperation = "destination-out";
-        ink.fillStyle = "rgba(0,0,0,.045)";
+        ink.fillStyle = `rgba(0,0,0,${fade})`;
         ink.fillRect(0, 0, 768, 512);
         if (tracing) {
+          // Connect samples in viewport units, including on slow frames.
+          const x = (mouse.x + 1) * aspect * 256, y = (1 - mouse.y) * 256;
+          if (!hasPoint) previousPoint.set(x, y);
+          ink.save();
+          ink.scale(1.5 / aspect, 1);
           ink.globalCompositeOperation = "source-over";
-          ink.fillStyle = "#ff0000";
+          ink.strokeStyle = "#ff0000";
+          ink.lineCap = "round";
+          ink.lineWidth = 30;
           ink.beginPath();
-          ink.ellipse(
-            (mouse.x + 1) * 384,
-            (1 - mouse.y) * 256,
-            23 / aspect,
-            15,
-            0,
-            0,
-            Math.PI * 2,
-          );
+          ink.moveTo(previousPoint.x, previousPoint.y);
+          ink.lineTo(x, y);
+          ink.stroke();
+          ink.fillStyle = "#ffff00";
+          ink.beginPath();
+          ink.arc(x, y, 13, 0, Math.PI * 2);
           ink.fill();
+          ink.restore();
+          previousPoint.set(x, y);
+          hasPoint = true;
         }
         trace.needsUpdate = true;
       }
@@ -833,20 +867,25 @@ export function production(
       gardenU.uViewportAspect.value = Math.min(2, aspect);
       gardenU.uProgress.value = smooth(g, 0.34, 0.66);
       gardenU.uGardenWhitewash.value =
-        0.07 + 0.72 * (1 - smooth(g, 0.44, 0.77));
+        0.085 + 0.705 * (1 - smooth(g, 0.44, 0.8));
     }
     if (index >= 4) (index === 4 ? aerial : city).clock.value = time;
     if (index === 5) {
+      const frames = Math.min(0.1, time - lastCityFrame) * 60;
+      lastCityFrame = time;
       city.aspect.value = aspect;
       city.zoom.value =
         p < 4.8
           ? 2.52
           : T.MathUtils.lerp(
               city.zoom.value,
-              mapState.zoom + 1.4 * (1 - smooth(p, 4.8, 5)),
-              0.12,
+              T.MathUtils.lerp(2.52, mapState.zoom, smooth(p, 4.8, 5)),
+              1 - Math.pow(0.88, frames),
             );
-      city.pan.value.lerp(panTarget.set(mapState.x, mapState.y), 0.15);
+      city.pan.value.lerp(
+        panTarget.set(mapState.x, mapState.y),
+        1 - Math.pow(0.85, frames),
+      );
       const w = Math.min(1, aspect / 2) / city.zoom.value,
         h = Math.min(1, 2 / aspect) / city.zoom.value;
       pins.forEach((pin, j) => {
@@ -881,7 +920,15 @@ export function production(
   }
   function load(index: number) {
     if (index >= 4) ensureCityGraphics();
-    const work = mapLimited(jobs[index], index === 0 ? 4 : 3).then(
+    let remaining = jobs[index].length + 1;
+    const work = mapLimited(jobs[index].map(start => async () => {
+      await start();
+      if (!closed && index === 0) {
+        // Keep one step for shader compilation and the first frame.
+        remaining--;
+        onProgress(Math.round(99 * remaining / (jobs[0].length + 1)));
+      }
+    }), index === 0 ? 4 : 3).then(
       async () => {
         if (closed) return;
         if (index === 3)
