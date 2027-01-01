@@ -110,6 +110,7 @@ function build(el: HTMLDivElement, { fail, onProgress }: WorldProps) {
         tick: { value: 0 },
         stage: { value: 0 },
         positionOnTrack: { value: 0 },
+        gardenHold: { value: 0 },
       },
       vertexShader:
         "varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}",
@@ -276,6 +277,7 @@ function build(el: HTMLDivElement, { fail, onProgress }: WorldProps) {
       p < 0.5 ? 1 - Math.pow(0.8, dt * 60) : 1 - Math.exp(-dt / 0.12),
     );
     u.positionOnTrack.value = p;
+    u.gardenHold.value = travel.pose;
     const transition = T.MathUtils.clamp(
       (d - cuts[i][0]) / (cuts[i][1] - cuts[i][0]),
       0,
