@@ -218,8 +218,11 @@ export function production(
       "#include <dithering_fragment>",
       `{
         vec3 nrm = normalize(vNormal);
-        float rim = pow(1.0 - clamp(abs(nrm.z), 0.0, 1.0), 2.4);
-        gl_FragColor.rgb = mix(gl_FragColor.rgb * 0.94, gl_FragColor.rgb * 1.18 + vec3(0.10, 0.34, 0.20), rim * 0.42);
+        float rim = pow(1.0 - clamp(abs(nrm.z), 0.0, 1.0), 2.1);
+        float low = smoothstep(0.2, -0.8, nrm.y);
+        // Cool aqua-cyan bounce light on lower knuckles matches the garden pond reflection.
+        vec3 bounce = mix(vec3(0.12, 0.44, 0.28), vec3(0.18, 0.62, 0.60), low);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb * 0.94, gl_FragColor.rgb * 1.16 + bounce, rim * 0.48);
       }
       #include <dithering_fragment>`,
     );
@@ -687,8 +690,8 @@ export function production(
       vec2 q=(uv-.5)*vec2(2.,1.);
       float shaft = (1.-smoothstep(.10,.14,abs(q.x)))*smoothstep(-.025,.10,q.y)*(1.-smoothstep(.16,.32,q.y));
       float column=.55+.18*sin(q.x*434.+clock)+.07*cos(q.x*781.-clock);
-      // Restrained volumetric emerald-mint glow keeps dome louvers, pools, and signage sharp.
-      vec3 glow=vec3(.22,.96,.44)*(.36*exp(-68.*dot(q,q))+shaft*column*.13)*glowAmt;
+      // Balanced radiant emerald dome glow matching D:\zero\world.jpg while preserving dome louvers & signage.
+      vec3 glow=vec3(.28,.98,.34)*(.52*exp(-88.*dot(q,q))+shaft*column*.16)*glowAmt;
       float x=q.x/.118;
       float y=(q.y+.039*sqrt(max(0.,1.-x*x)))/.038+.5;
       float ink=texture2D(banner,vec2(asin(clamp(x,-1.,1.))*.15915+clock*.043,y)).a;

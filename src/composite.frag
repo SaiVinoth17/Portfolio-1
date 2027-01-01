@@ -17,8 +17,8 @@ vec3 shaft(float slot){
 // Gentle highlight-preserving shoulder rolloff keeps midtones faithful while
 // preventing bright godrays, clouds, and glass Fresnel from hard-clipping.
 vec3 softShoulder(vec3 x){
-  vec3 over=max(x-vec3(.78),vec3(0.));
-  return min(x,vec3(.78))+over/(vec3(1.)+over*1.25);
+  vec3 over=max(x-vec3(.90),vec3(0.));
+  return min(x,vec3(.90))+over/(vec3(1.)+over*.75);
 }
 
 void main(){
@@ -27,8 +27,8 @@ void main(){
   vec3 localGlow=vec3(0.);
   float z=positionOnTrack;
   float soft=smoothstep(.45,.8,z)*(1.-smoothstep(1.36,1.63,z));
-  // Keep center typography/subject razor sharp; feather radial bokeh outward.
-  float blur=smoothstep(.34,.68,d)*smoothstep(.49,.66,z)*(1.-smoothstep(3.13,3.18,z));
+  // Match reference radial depth-of-field: crisp center subject/typography, silky peripheral bokeh.
+  float blur=smoothstep(.28,.64,d)*smoothstep(.49,.66,z)*(1.-smoothstep(3.13,3.18,z));
   vec2 a=vUv,b=vUv;
 
   if(stage==0.){
@@ -75,7 +75,10 @@ void main(){
   if(soft>0.){
     float frame=mod(tick*.55,3.);
     vec3 sun=mix(shaft(floor(frame)),shaft(mod(floor(frame)+1.,3.)),smoothstep(0.,1.,fract(frame)));
-    color+=sun*soft*10.5*smoothstep(.71,1.34,z);
+    color+=sun*soft*11.5*smoothstep(.71,1.34,z);
+    // Warm golden horizon backlight between the two pillars (verified in reference Stage 1).
+    float horizon=exp(-dot(p*vec2(1.4,2.8),p*vec2(1.4,2.8))*2.4)*smoothstep(.78,1.18,z)*(1.-smoothstep(1.34,1.52,z));
+    color+=vec3(1.,.90,.66)*horizon*.15;
   }
 
   if(z>3.17&&z<3.63){
@@ -100,9 +103,13 @@ void main(){
   color*=1.-vec3(.035,.22,.20)*crimson;
   color+=vec3(.038,.007,.003)*crimson*exp(-8.5*d*d);
 
-  // Subtle midtone-weighted 35mm grain: clean darks, tactile mids, silky highlights.
+  // Subtle sage-mint edge mist during Stage 1 garden softens the left arm & outer corners into depth.
+  float gardenMist=smoothstep(.72,1.08,z)*(1.-smoothstep(1.34,1.56,z));
+  color=mix(color,mix(color,vec3(.78,.87,.84),.42),smoothstep(.46,.92,d)*gardenMist*.52);
+
+  // Fine analog 35mm grain unites 3D geometry & photographic layers without snowy static.
   float luma=dot(color,vec3(.2126,.7152,.0722));
-  float grainMask=mix(.35,1.,smoothstep(.02,.24,luma))*(1.-smoothstep(.70,1.,luma)*.65);
-  color+=(hash(gl_FragCoord.xy+floor(tick*24.))-.5)*(.022+.020*crimson)*grainMask;
+  float grainMask=mix(.45,1.,smoothstep(.02,.22,luma))*(1.-smoothstep(.74,1.,luma)*.58);
+  color+=(hash(gl_FragCoord.xy+floor(tick*24.))-.5)*(.034+.030*crimson)*grainMask;
   gl_FragColor=vec4(clamp(color,0.,1.),1.);
 }
