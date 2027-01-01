@@ -1,4 +1,4 @@
-export const labels = { auto: "Auto", hd: "HD", high: "High", ultra: "Ultra 4K" };
+export const labels = { auto: "Auto", hd: "HD", high: "High", ultra: "Ultra 4K", ssaa: "4K SSAA" };
 export type Mode = keyof typeof labels;
 const presets = {
   hd: { pixels: 1920 * 1080, dpr: 2, blur: 2 },
@@ -36,9 +36,12 @@ export function hardware(gl: WebGL2RenderingContext) {
 
 export function dimensions(mode: Mode, device: ReturnType<typeof hardware>,
   width: number, height: number, dpr: number) {
-  const name = mode === "auto" ? device.auto : mode;
+  const name = mode === "auto" ? device.auto : mode === "ssaa" ? "ultra" : mode;
   const preset = presets[name];
-  const ratio = Math.min(dpr, preset.dpr, Math.sqrt(preset.pixels / (width * height)),
+  // Explicit supersampling only. Keep native resolution caps on phones and software GL.
+  const supersample = mode === "ssaa" && !device.compact && !device.limited;
+  const requested = supersample ? Math.max(dpr, 2) : dpr;
+  const ratio = Math.min(requested, preset.dpr, Math.sqrt(preset.pixels / (width * height)),
     device.limit / Math.max(width, height));
   return { name, ratio, blur: preset.blur };
 }
