@@ -58,7 +58,10 @@ uniform sampler2D tDiffuse;
     vec3 normal = normalize(vec3(iceNorm, 1.0));
     vec3 key = normalize(vec3(0.55, 0.76, 0.62));
     float diffuse = max(dot(normal, key), 0.0);
-    float glint = pow(max(dot(normal, normalize(key + vec3(0.,0.,1.))), 0.), 32.);
+    // Broaden subpixel highlights on rough facets to suppress sparkling on motion.
+    float roughness = clamp(length(fwidth(normal)), 0., 1.);
+    float glint = pow(max(dot(normal, normalize(key + vec3(0.,0.,1.))), 0.),
+                      mix(32., 12., roughness)) / (1. + 1.6 * roughness);
     vec3 frostBase = frostTex.rgb * uLightIntensity * (0.64 + 0.62 * diffuse);
     frostBase += vec3(0.75,0.93,1.) * glint * iceDensity * 0.36;
     vec3 frostColor = mix(scene.rgb, frostBase, 0.3);

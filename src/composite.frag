@@ -1,5 +1,25 @@
+precision highp float;
 varying vec2 vUv;
 uniform sampler2D fromScene,toScene,blurred,rays,portrait;
+uniform vec2 texel;
+uniform bool filterEdges;
+// Sample across the local luminance gradient only at high-contrast edges.
+// At fractional resolution sharpen low-contrast detail within the local range.
+vec3 resolveScene(vec2 uv, vec3 center){
+ vec3 l=texture2D(fromScene,uv-vec2(texel.x,0.)).rgb;
+ vec3 r=texture2D(fromScene,uv+vec2(texel.x,0.)).rgb;
+ vec3 b=texture2D(fromScene,uv-vec2(0.,texel.y)).rgb;
+ vec3 t=texture2D(fromScene,uv+vec2(0.,texel.y)).rgb;
+ vec3 lo=min(center,min(min(l,r),min(b,t)));
+ vec3 hi=max(center,max(max(l,r),max(b,t)));
+ const vec3 Y=vec3(.2126,.7152,.0722);
+ vec2 slope=abs(vec2(dot(l-r,Y),dot(t-b,Y)));
+ float range=dot(hi-lo,Y);
+ float edge=smoothstep(.08,.28,range/(.16+dot(hi,Y)));
+ vec3 pair=mix(b+t,l+r,slope.x/(slope.x+slope.y+.0001))*.5;
+ vec3 detail=center-(l+r+b+t)*.25;
+ return mix(clamp(center+.14*detail,lo,hi),mix(center,pair,.28),edge);
+}
 uniform float progress,aspect,tick,stage,positionOnTrack;
 float hash(vec2 p){vec3 v=fract(p.xyx*vec3(.1031,.1030,.0973)); v+=dot(v,v.yzx+33.33);return fract((v.x+v.y)*v.z);}
 vec3 shaft(float slot){
@@ -12,7 +32,7 @@ void main(){
  float z=positionOnTrack;
  float soft=smoothstep(.45,.8,z)*(1.-smoothstep(1.36,1.63,z));
  // Keep the subject and midground readable through the focus pull.
- float blur=mix(.68,.94,soft)*smoothstep(.34-.15*soft,.82-.17*soft,d)*smoothstep(.49,.66,z)*(1.-smoothstep(3.13,3.18,z));
+ float blur=mix(.54,.80,soft)*smoothstep(.38-.15*soft,.87-.17*soft,d)*smoothstep(.49,.66,z)*(1.-smoothstep(3.13,3.18,z));
  vec2 a=vUv,b=vUv;
  if(stage==0.){
    flash=smoothstep(.67,.86,t)*(1.-smoothstep(.86,1.,t));
@@ -34,10 +54,11 @@ void main(){
  }
  vec4 source=texture2D(fromScene,a);
  vec3 color=source.rgb;
+ if(filterEdges && z>.49 && t==0.) color=resolveScene(a,color);
  // The refraction pass leaves near shards and their print in focus.
  if(z>=1.66 && z<2.4){
    float glassFocus=smoothstep(1.66,1.76,z)*(1.-smoothstep(2.32,2.4,z));
-   float defocus=mix(smoothstep(.12,.54,d),.03,source.a);
+   float defocus=mix(smoothstep(.18,.63,d),.03,source.a);
    blur=mix(blur,defocus,glassFocus);
  }
  if(t>0.)color=mix(color,texture2D(toScene,b).rgb,blend);
@@ -47,7 +68,7 @@ void main(){
  if(stage==1.) focus=1.-smoothstep(1.34,1.59,z)+smoothstep(1.66,1.82,z);
  if(stage==2. && z<2.6) focus=1.-smoothstep(2.4,2.6,z);
  float paperFocus=smoothstep(2.60,2.67,z)*(1.-smoothstep(3.13,3.18,z));
- blur=mix(blur,smoothstep(.19,.56,d),paperFocus);
+ blur=mix(blur,smoothstep(.24,.64,d),paperFocus);
  color=mix(color,texture2D(blurred,a).rgb,blur*focus);
  // The engraved oval opens onto the reaching hand before the notes ignite.
  if(z>2.45 && z<2.69){
@@ -105,7 +126,7 @@ void main(){
  float luma=clamp(dot(color,vec3(.2126,.7152,.0722)),0.,1.);
  float grain=.008+.026*4.*luma*(1.-luma);
  float film=smoothstep(1.5,1.66,z)*(1.-smoothstep(3.34,3.66,z));
- grain+=film*(.115+.085*crimson)*(1.-smoothstep(.68,.98,luma));
+ grain+=film*(.062+.045*crimson)*(1.-smoothstep(.68,.98,luma));
  color+=(hash(gl_FragCoord.xy+floor(tick*18.))-.5)*grain*(1.-flash);
- gl_FragColor=vec4(color,1.);
+ gl_FragColor=vec4(clamp(color,0.,1.),1.);
 }

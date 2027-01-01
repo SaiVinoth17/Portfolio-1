@@ -18,3 +18,24 @@ Scroll, swipe, use the chapter timeline or press arrow keys. Draw a circle on th
 - public/reference contains the models, texture atlases and decoders. public/media supplies the fallback poster and video.
 
 Tap a project to inspect it or hold to move on. Drag the city joystick to pan and click its center to reset the view.
+
+## Adaptive graphics
+
+Use the sliders icon at the upper left. Changing quality keeps the current chapter and stores the choice on this browser. A URL override such as `?quality=ultra` takes priority on page load. The legacy `balanced` URL selects HD.
+
+| Mode | Output pixel budget | DPR ceiling |
+| --- | ---: | ---: |
+| Auto | Selects a tier from GPU, memory and touch capabilities | Selected tier |
+| HD | 1920 × 1080 | 2 |
+| High | 2560 × 1440 | 2.5 |
+| Ultra 4K | 3840 × 2160 | 3 |
+
+The budget preserves aspect ratio and respects native density and hardware limits. Adaptive scaling changes internal 3D resolution between 62% and 100% per axis while keeping the composited output and titles at the selected resolution. Two slow 30-frame windows lower resolution and six fast windows raise it. Timings use nonblocking WebGL GPU queries where available and animation frame intervals otherwise. Inspect `window.__AEVION_QUALITY__` for output and scene dimensions, sampling and timing mode.
+
+The film uses the existing 1920 × 1080 H.264 source. A first-frame WebP covers decoder startup. To regenerate it, run from the repository root with FFmpeg and libwebp installed.
+
+```sh
+ffmpeg -i public/reference/assets/videos/stage2_background_video-desktop.mp4 -frames:v 1 -quality 90 public/reference/assets/textures/stage2-poster.webp
+```
+
+Run `node --experimental-strip-types --test tests/quality.mjs` with Node 22.12+. For the rendering checks, start Vite with `npm run dev -- --host 127.0.0.1 --port 4300 --strictPort`. With Python Playwright, Pillow and Chromium installed, run `python tests/render.py /path/to/captures` in another terminal. Set `SOFTWARE_GL=1` for SwiftShader. The captures use the renderer's own timeline and exclude HTML controls.

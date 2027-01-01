@@ -47,11 +47,10 @@ const quat = (v: number[]) =>
   new T.Quaternion().setFromEuler(new T.Euler(v[0], v[1], v[2]));
 export function refraction(
   targetType: T.TextureDataType = T.HalfFloatType,
-  msaaSamples = 0,
 ) {
   // `raw` holds only the backdrop sampled through normal-map refraction + dispersion,
   // so skipping MSAA on `raw` cuts Stage 2 bandwidth & VRAM sharply with no silhouette loss.
-  // Outer shard edges/captions still render cleanly into the MSAA destination `target`.
+  // The composite pass filters silhouettes at high pixel counts.
   const raw = new T.WebGLRenderTarget(1, 1, {
       type: targetType,
       samples: 0,
@@ -63,7 +62,6 @@ export function refraction(
       minFilter: T.LinearFilter,
       magFilter: T.LinearFilter,
     });
-  void msaaSamples;
   const camera = new T.PerspectiveCamera(30, 1, 0.01, 10);
   const foreground = new T.Scene(),
     background = new T.Scene(),

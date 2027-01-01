@@ -1,3 +1,4 @@
+import { labels, readMode, storageKey, type Mode } from "./quality";
 import { FlightButton } from "./FlightButton";
 import { createRoot } from "react-dom/client";
 import {
@@ -65,6 +66,17 @@ const captions = [
   "Introducing... Aevion.",
   "AEVION WORLD",
 ];
+// Start the two largest opening textures alongside the lazy renderer chunk.
+if (webgl && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  for (const file of ["frost.webp", "frost_normal.webp"]) {
+    const link = document.createElement("link");
+    link.rel = "preload";
+    link.as = "fetch";
+    link.crossOrigin = "anonymous";
+    link.href = "/reference/assets/textures/" + file;
+    document.head.append(link);
+  }
+}
 function App() {
   const [immersive, enable] = useState(
     webgl && !matchMedia("(prefers-reduced-motion: reduce)").matches,
@@ -72,6 +84,7 @@ function App() {
   const [active, setActive] = useState(0);
   const { muted, mute } = useSound(immersive);
   const [panel, open] = useState(-2);
+  const [graphics, setGraphics] = useState(readMode);
   const [remaining, setRemaining] = useState(99);
   const [ready, setReady] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -320,6 +333,23 @@ function App() {
           ))}
         </div>
       </footer>
+      <label className="graphics" onClick={event => event.stopPropagation()}>
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+          <path d="M3 7h5m4 0h9M3 17h10m4 0h4" />
+          <circle cx="10" cy="7" r="2.6" /><circle cx="15" cy="17" r="2.6" />
+        </svg>
+        <select aria-label="Graphics quality" value={graphics}
+          onKeyDown={event => event.stopPropagation()}
+          onChange={event => {
+            const mode = event.currentTarget.value as Mode;
+            setGraphics(mode);
+            try { localStorage.setItem(storageKey, mode); } catch { /* Session only. */ }
+            window.dispatchEvent(new CustomEvent("graphicschange", { detail: mode }));
+          }}>
+          {Object.entries(labels).map(([key, label]) =>
+            <option key={key} value={key}>{label}</option>)}
+        </select>
+      </label>
       <header>
         <button className="sound" aria-pressed={!muted} aria-label={muted ? "Unmute audio" : "Mute audio"} onClick={() => mute(!muted)}>
           <svg aria-hidden="true" width="20" height="12" viewBox="0 0 20 12">

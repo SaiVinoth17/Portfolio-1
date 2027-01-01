@@ -66,7 +66,6 @@ export function production(
   gl: T.WebGLRenderer,
   onProgress: (value: number) => void,
   anisotropy = gl.capabilities.getMaxAnisotropy(),
-  msaaSamples = 0,
 ) {
   const draco = new DRACOLoader()
     .setDecoderPath({
@@ -122,7 +121,9 @@ export function production(
           return;
         }
         textures.add(map);
-        map.anisotropy = anisotropy;
+        // Anisotropic filtering benefits oblique surfaces, not screen-space lookups.
+        if (/world|board-certificates|leather-money|shards-petals|human_hands/.test(path))
+          map.anisotropy = anisotropy;
         // The aerial view can already be drawing when the city finishes decoding.
         // Publish that sampler only after its scheduled transfer has completed.
         if (index === 5) {
@@ -292,10 +293,6 @@ export function production(
         const f = rigPhase[i];
         m.uniforms.uRippleTime.value = travel.pose * 3;
         m.uniforms.uRippleIntensity.value = i === 1 ? travel.pose : 0;
-        m.uniforms.uRippleResolution.value.set(
-          gl.domElement.width,
-          gl.domElement.height,
-        );
         m.uniforms.uOpacity.value = i === 2 ? 1 - smooth(p, 2.28, 2.4) : 1;
         m.uniforms.uRippleHw.value = 0.75 - 0.55 * travel.pose;
         scrub(i === 1 ? f : (f * 16.33333333) / 15.54166667);
@@ -441,6 +438,7 @@ export function production(
     }),
   );
   const video = document.createElement("video");
+  video.preload = "auto";
   video.muted = video.loop = video.playsInline = true;
   jobs[2].push(async () => {
     video.src = base + "videos/stage2_background_video-desktop.mp4";
@@ -451,12 +449,26 @@ export function production(
   const red = quad(
     scenes[2],
     shader(
-      `varying vec2 vUv;uniform sampler2D film,velvet;uniform float progress;
- void main(){vec2 uv=vUv-.5;vec3 c=mix(texture2D(film,vUv).rgb,texture2D(velvet,vUv).rgb,progress);
+      `varying vec2 vUv;uniform sampler2D film,velvet,poster;uniform float progress;
+ uniform bool hasFrame;
+ uniform vec2 cover;
+ void main(){
+   vec2 uv=vUv-.5;
+   vec2 coord=uv*cover+.5;
+   vec3 c=texture2D(velvet,coord).rgb;
+   if(progress<1.) {
+     vec3 frame=hasFrame ? texture2D(film,coord).rgb : texture2D(poster,coord).rgb;
+     c=mix(frame,c,progress);
+   }
  gl_FragColor=vec4(pow(c,vec3(2.2))+.066*vec3(1.,.025,.009)*exp(-4.*length(uv)),1.);}`,
-      { film, velvet: null, progress: 0 },
+      { film, poster: null, velvet: null, progress: 0, cover: vec(1, 1), hasFrame: false },
     ),
   );
+  texture(2, "textures/stage2-poster.webp", (m) => {
+    m.generateMipmaps = false;
+    m.minFilter = T.LinearFilter;
+    red.poster.value = m;
+  });
   texture(2, "textures/stage2_background2.webp", (m) => (red.velvet.value = m));
   const glass = new T.MeshPhysicalMaterial({
     side: T.DoubleSide,
@@ -484,7 +496,7 @@ export function production(
     gl.extensions.has("EXT_color_buffer_half_float")
       ? T.HalfFloatType
       : T.UnsignedByteType;
-  const refractionPass = refraction(rtType, msaaSamples);
+  const refractionPass = refraction(rtType);
   model(2, "models/glass_shards", refractionPass.material, (root) =>
     updates[2].push(refractionPass.bind(root)),
   );
@@ -631,7 +643,7 @@ export function production(
     pen.fillText("Explore My Work    Explore My Work", 512, 49, 1010);
     const bannerTex = new T.CanvasTexture(band);
     bannerTex.wrapS = T.RepeatWrapping;
-    bannerTex.anisotropy = anisotropy;
+    bannerTex.anisotropy = Math.min(4, anisotropy);
     textures.add(bannerTex);
     const signsTex = citySigns();
     signsTex.anisotropy = anisotropy;
@@ -906,6 +918,12 @@ export function production(
             : "hidden";
       });
     }
+    if (index === 1 || index === 2)
+      skins[index - 1].uniforms.uRippleResolution.value.set(target.width, target.height);
+    if (index === 2) {
+      red.cover.value.set(Math.min(1, aspect * 9 / 16), Math.min(1, 16 / (9 * aspect)));
+      red.hasFrame.value = video.readyState >= video.HAVE_CURRENT_DATA;
+    }
     for (const update of updates[index]) update(p, time, mouse);
     if (index === 2 && p >= 1.66)
       return refractionPass.render(
@@ -966,7 +984,7 @@ export function production(
     titles,
     ready: load(0),
     advance(position: number, onError: () => void) {
-      if (position > 3.4 || position < 0.9) refractionPass.release();
+      if (travel.position > 2.6 || travel.position < 1.34) refractionPass.release();
       for (let stage = 1; stage < thresholds.length; stage++) {
         if (position >= thresholds[stage] && !loading[stage])
           load(stage).catch(() => {
