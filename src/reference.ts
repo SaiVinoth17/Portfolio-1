@@ -436,12 +436,20 @@ export function production(
   const red = quad(
     scenes[2],
     shader(
-      `varying vec2 vUv;uniform sampler2D film,velvet;uniform float progress;
- void main(){vec2 uv=vUv-.5;vec3 c=mix(texture2D(film,vUv).rgb,texture2D(velvet,vUv).rgb,progress);
- gl_FragColor=vec4(pow(c,vec3(2.2))+.066*vec3(1.,.025,.009)*exp(-4.*length(uv)),1.);}`,
-      { film, velvet: null, progress: 0 },
+      `varying vec2 vUv;uniform sampler2D film,velvet;uniform float progress,uHasVideo;
+ void main(){vec2 uv=vUv-.5;
+ vec3 velvetCol=texture2D(velvet,vUv).rgb;
+ vec3 fallbackRed=mix(vec3(.08,.010,.008),velvetCol,.55);
+ vec3 liveFilm=mix(fallbackRed,texture2D(film,vUv).rgb,uHasVideo);
+ vec3 c=mix(liveFilm,velvetCol,progress);
+ gl_FragColor=vec4(pow(max(c,vec3(0.)),vec3(2.2))+.066*vec3(1.,.025,.009)*exp(-4.*length(uv)),1.);}`,
+      { film, velvet: null, progress: 0, uHasVideo: 0 },
     ),
   );
+  updates[2].push(() => {
+    const ready = video.readyState >= 2 ? 1 : 0;
+    red.uHasVideo.value = T.MathUtils.lerp(red.uHasVideo.value, ready, ready ? 0.18 : 1);
+  });
   texture(2, "textures/stage2_background2.webp", (m) => (red.velvet.value = m));
   const glass = new T.MeshPhysicalMaterial({
     side: T.DoubleSide,
@@ -633,16 +641,16 @@ export function production(
       return mix(texture2D(surface, uv).rgb, decal.rgb, decal.a);
     }
     uniform float clock;
-    vec3 illuminate(vec3 c, vec2 uv){
+    vec3 illuminate(vec3 c, vec2 uv, float glowAmt){
       vec2 q=(uv-.5)*vec2(2.,1.);
       float shaft = (1.-smoothstep(.10,.14,abs(q.x)))*smoothstep(-.025,.10,q.y)*(1.-smoothstep(.16,.32,q.y));
       float column=.55+.18*sin(q.x*434.+clock)+.07*cos(q.x*781.-clock);
-      vec3 glow=vec3(.29,1.,.12)*(.73*exp(-123.*dot(q,q))+shaft*column*.22);
+      vec3 glow=vec3(.29,1.,.12)*(.73*exp(-123.*dot(q,q))+shaft*column*.22)*glowAmt;
       float x=q.x/.118;
       float y=(q.y+.039*sqrt(max(0.,1.-x*x)))/.038+.5;
       float ink=texture2D(banner,vec2(asin(clamp(x,-1.,1.))*.15915+clock*.043,y)).a;
       ink*=(1.-smoothstep(.92,1.,abs(x)))*step(0.,y)*step(y,1.);
-      return mix(c*.76+glow,vec3(.005,.055,.012),ink*.87);
+      return mix(c*mix(1.,.76,glowAmt)+glow,vec3(.005,.055,.012),ink*.87*glowAmt);
     }`;
   const aerial = quad(
     scenes[4],
@@ -653,7 +661,8 @@ export function production(
    vec2 uv=.5+(vUv-.5)*min(vec2(aspect*.5,2./aspect),1.)/(1.+1.52*smoothstep(0.,1.,progress));
    vec3 c=citySurface(city,uv);
    float d=length((vUv-.5)*vec2(aspect,1.));
-   c=illuminate(c*(1.-.22*smoothstep(.25,.82,d)),uv);
+   float glowReveal=smoothstep(.45,.92,progress);
+   c=illuminate(c*(1.-.22*smoothstep(.25,.82,d)),uv,glowReveal);
    gl_FragColor=vec4(mix(vec3(1.),c,smoothstep(.43,.74,progress)),1.);
    }`,
       { banner: null, signs: null, clock: 0, city: null, progress: 0, aspect: 1 },
@@ -680,7 +689,7 @@ export function production(
  vec2 uv=.5+(vUv-.5)*size+pan*(1.-size)*.5;
  vec3 c=citySurface(city,uv);
  float d=length((uv-.5)*vec2(2.,1.))*zoom;
- gl_FragColor=vec4(illuminate(c*(1.-.22*smoothstep(.25,.82,d)),uv),1.);}`,
+ gl_FragColor=vec4(illuminate(c*(1.-.22*smoothstep(.25,.82,d)),uv,1.),1.);}`,
       { banner: null, signs: null, clock: 0, city: null, aspect: 1, zoom: 1, pan: vec() },
     ),
   );
@@ -774,6 +783,7 @@ export function production(
     occlusion.value = map;
   });
   let last = 0;
+  let lastCityTime = 0;
   const pins = Array.from(document.querySelectorAll<HTMLElement>(".city-pins > *"));
   const locations = [...buildings.map(({ roof }) => roof), [1210, 185]]
     .map(([x, y]) => [x / 1800, 1 - y / 900]);
@@ -830,13 +840,21 @@ export function production(
     }
     if (index === 1) {
       const g = gardenTime(p);
+      const hold = travel.pose;
       gardenU.uViewportAspect.value = Math.min(2, aspect);
       gardenU.uProgress.value = smooth(g, 0.34, 0.66);
       gardenU.uGardenWhitewash.value =
         0.07 + 0.72 * (1 - smooth(g, 0.44, 0.77));
+      // Synchronize subtle dramatic darkening & bloom tension with hold progress.
+      gardenU.uGardenBright.value = 1 - 0.34 * hold;
+      gardenU.uGardenBloom.value = 0.15 + 0.18 * hold;
     }
     if (index >= 4) (index === 4 ? aerial : city).clock.value = time;
     if (index === 5) {
+      const cityDt = lastCityTime ? Math.min(0.08, Math.max(0.001, time - lastCityTime)) : 1 / 60;
+      lastCityTime = time;
+      const zoomBlend = 1 - Math.exp(-cityDt * 7.8);
+      const panBlend = 1 - Math.exp(-cityDt * 9.8);
       city.aspect.value = aspect;
       city.zoom.value =
         p < 4.8
@@ -844,9 +862,9 @@ export function production(
           : T.MathUtils.lerp(
               city.zoom.value,
               mapState.zoom + 1.4 * (1 - smooth(p, 4.8, 5)),
-              0.12,
+              zoomBlend,
             );
-      city.pan.value.lerp(panTarget.set(mapState.x, mapState.y), 0.15);
+      city.pan.value.lerp(panTarget.set(mapState.x, mapState.y), panBlend);
       const w = Math.min(1, aspect / 2) / city.zoom.value,
         h = Math.min(1, 2 / aspect) / city.zoom.value;
       pins.forEach((pin, j) => {

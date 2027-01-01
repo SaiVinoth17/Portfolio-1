@@ -25,7 +25,8 @@ precision highp float;
         vec4 pMix = mix(pA, pB, uProgress);
         float alphaMask = texture2D(uAlphaMap, vUv * uAlphaScale + uAlphaOffset).r;
         float outA = pMix.a * uOpacity * alphaMask;
-        vec3 outRGB = pMix.rgb * uOpacity * alphaMask;
+        // Subtle ambient lift prevents muddy shadow crush during dark stage crossfades.
+        vec3 outRGB = max(pMix.rgb, pMix.rgb * 1.04) * uOpacity * alphaMask;
         #ifdef USE_RIPPLE
             if (uRippleIntensity > 0.001) {
                 vec2 screenUv = gl_FragCoord.xy / uRippleResolution;
@@ -37,7 +38,7 @@ precision highp float;
                 float hw = uRippleHw;
                 float pulse = smoothstep(waveFront - hw, waveFront, dist)
                             * smoothstep(waveFront + hw, waveFront, dist);
-                outRGB += vec3(0.773, 1.0, 0.796) * pulse * uRippleIntensity * outA;
+                outRGB += vec3(0.773, 1.0, 0.796) * pulse * pulse * uRippleIntensity * outA;
             }
         #endif
         gl_FragColor = vec4(outRGB, outA);

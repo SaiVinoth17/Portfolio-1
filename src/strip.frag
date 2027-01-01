@@ -34,9 +34,11 @@ precision highp float;
         if (vUv.y < tearBottom || vUv.y > 1.0 - tearTop) {
             discard;
         }
+        float edgeProx = min(vUv.y - tearBottom, (1.0 - tearTop) - vUv.y);
+        float paperRim = mix(0.78, 1.0, smoothstep(0.0, 0.05, edgeProx));
         vec2 mcUv = gl_FrontFacing ? vMatcapUv : vec2(1.0 - vMatcapUv.x, 1.0 - vMatcapUv.y);
         vec3 matcapColor = texture2D(uMatcap, mcUv).rgb;
-        vec3 lighting = mix(vec3(1.0), matcapColor, uMatcapStrength) * uBrightness;
+        vec3 lighting = mix(vec3(1.0), matcapColor, uMatcapStrength) * uBrightness * paperRim;
         if (!gl_FrontFacing) {
             vec3 backBase = vec3(0.341, 0.333, 0.286);
             gl_FragColor = vec4(backBase * lighting, uOpacity);
