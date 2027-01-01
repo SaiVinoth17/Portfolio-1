@@ -47,11 +47,10 @@ const quat = (v: number[]) =>
   new T.Quaternion().setFromEuler(new T.Euler(v[0], v[1], v[2]));
 export function refraction(
   targetType: T.TextureDataType = T.HalfFloatType,
-  msaaSamples = 0,
 ) {
   // `raw` holds only the backdrop sampled through normal-map refraction + dispersion,
   // so skipping MSAA on `raw` cuts Stage 2 bandwidth & VRAM sharply with no silhouette loss.
-  // Outer shard edges/captions still render cleanly into the MSAA destination `target`.
+  // The composite pass filters silhouettes at high pixel counts.
   const raw = new T.WebGLRenderTarget(1, 1, {
       type: targetType,
       samples: 0,
@@ -63,7 +62,6 @@ export function refraction(
       minFilter: T.LinearFilter,
       magFilter: T.LinearFilter,
     });
-  void msaaSamples;
   const camera = new T.PerspectiveCamera(30, 1, 0.01, 10);
   const foreground = new T.Scene(),
     background = new T.Scene(),
@@ -79,13 +77,13 @@ export function refraction(
     uNormalMask: { value: mask.texture },
     uRefractionMap: { value: null as T.Texture | null },
     uRefraction: { value: 0.25 },
-    uDispersion: { value: 0.15 },
+    uDispersion: { value: 0.34 },
     uMapStrength: { value: 2 },
     uMapScale: { value: new T.Vector2(1, 1) },
     uTintColor: { value: new T.Vector3(1, 1, 1) },
     uFresnelPower: { value: 10 },
     uPixelSize: { value: new T.Vector2() },
-    uEdgeHighlight: { value: 0.15 },
+    uEdgeHighlight: { value: 0.8 },
   };
   const shader = new T.ShaderMaterial({
     uniforms: u,
@@ -158,7 +156,7 @@ export function refraction(
     });
     return (p: number, t: number, m: T.Vector2) => {
       const s = T.MathUtils.clamp(
-        p < 2 ? (p - 1.66) / 0.68 : 0.5 + (p - 2) / 0.8,
+        p < 2 ? Math.max(0, p - 1.69) / 0.62 : 0.5 + (p - 2) / 0.8,
         0,
         1,
       );
@@ -236,7 +234,7 @@ export function refraction(
   }
   async function warm(renderer: T.WebGLRenderer) {
     await Promise.all(
-      [foreground, background, post].map((scene) =>
+      [foreground, background, post, captions].map((scene) =>
         renderer.compileAsync(scene, camera),
       ),
     );

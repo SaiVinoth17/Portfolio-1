@@ -1,5 +1,6 @@
 precision highp float;
 uniform sampler2D tDiffuse;
+uniform sampler2D uMark;
 uniform sampler2D uTrailTexture;
 uniform sampler2D uFrostTexture;
 uniform sampler2D uIceNormalTxt;
@@ -25,7 +26,6 @@ float hash(vec2 n) {
   return fract((p.x + p.y) * p.z);
 }
 
-// Smooth value noise replaces blocky 20x20 grid noise on crystalline edges.
 float vnoise(vec2 p) {
   vec2 i = floor(p);
   vec2 f = fract(p);
@@ -37,7 +37,7 @@ float vnoise(vec2 p) {
   );
 }
 
-// Octagonal SDF for faceted directional frost propagation & melt front.
+// Octagonal SDF for faceted crystalline melt propagation.
 float octagonalDist(vec2 d) {
   vec2 a = abs(d);
   float oct = max(max(a.x, a.y), (a.x + a.y) * 0.70710678);
@@ -70,18 +70,31 @@ void main() {
   vec2 iceNorm = uHasIceNormal > 0.5
     ? texture2D(uIceNormalTxt, clamp(ratioUv, 0.0, 1.0)).rg * 2.0 - 1.0 - uNormalBias
     : vec2(0.0);
-  // Localized refraction strengthens slightly right at the clearing melt rim.
   float rimBoost = 1.0 + 0.45 * (4.0 * meltMask * (1.0 - meltMask));
-  vec2 disp = iceNorm * uDisplacement * rimBoost * iceDensity * clearMask * freezeMask * meltMask;
+  vec2 disp = iceNorm * vec2(1.0 / uAspect, 1.0) * uDisplacement * rimBoost * iceDensity * clearMask * freezeMask * meltMask;
   vec4 scene = texture2D(tDiffuse, clamp(vUv + disp, 0.002, 0.998));
+
+  // Preserve remote uMark wordmark reveal inside the frosted surface.
+  float markWidth = min(0.69, 0.65 / uAspect);
+  vec2 markUV = (vUv + disp * min(0.85, markWidth * uAspect * 1.31) - vec2(0.022, 0.034)) / vec2(markWidth, markWidth * uAspect * 0.25);
+  float mark = texture2D(uMark, clamp(markUV, 0.0, 1.0)).a * smoothstep(0.75, 1.0, uLoadProgress);
+  scene.rgb = mix(scene.rgb, vec3(1.0), mark);
 
   float centerWhite = 1.0 - smoothstep(uCenterWhite - 0.72, uCenterWhite + 0.04, meltDist);
   scene.rgb = mix(scene.rgb, vec3(1.0), centerWhite);
 
-  vec3 frostBase  = frostTex.rgb * uLightIntensity;
+  // Light the same microfacets responsible for bending the image (from fac0305).
+  vec3 normal = normalize(vec3(iceNorm, 1.0));
+  vec3 key = normalize(vec3(0.55, 0.76, 0.62));
+  float diffuse = max(dot(normal, key), 0.0);
+  float roughness = clamp(length(fwidth(normal)), 0.0, 1.0);
+  float glint = pow(max(dot(normal, normalize(key + vec3(0.0, 0.0, 1.0))), 0.0),
+                    mix(32.0, 12.0, roughness)) / (1.0 + 1.6 * roughness);
+  vec3 frostBase = frostTex.rgb * uLightIntensity * (0.64 + 0.62 * diffuse);
+  frostBase += vec3(0.75, 0.93, 1.0) * glint * iceDensity * 0.36;
+
   vec3 frostColor = mix(scene.rgb, frostBase, 0.32);
   float frostAlpha = uOpacity * (1.0 - cleared);
-
   float edgeZone  = smoothstep(0.42, 0.72, cleared) * (1.0 - smoothstep(0.72, 0.96, cleared));
   float roughEdge = clamp(0.5 + (iceLuma - 0.5) * 2.1 + (crystal - 0.5) * 0.5, 0.0, 1.0);
   frostAlpha = mix(frostAlpha, frostAlpha * roughEdge, edgeZone);
@@ -115,7 +128,6 @@ void main() {
   frostAlpha = max(frostAlpha, meltRim * uOpacity * 0.88);
 
   vec3 finalRGB = scene.rgb * (1.0 - frostAlpha) + frostColor * frostAlpha;
-  // Subtle icy edge depth vignette draws focus straight onto the sculpted hand & orbit.
   float edgeVig = smoothstep(0.36, 0.86, length(vUv - 0.5)) * 0.24 * frostAlpha;
   finalRGB = mix(finalRGB, finalRGB * vec3(0.76, 0.88, 0.86), edgeVig);
   gl_FragColor  = vec4(finalRGB, scene.a);

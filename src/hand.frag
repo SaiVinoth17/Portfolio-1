@@ -37,7 +37,7 @@ precision highp float;
                 float waveFront = mix(1.8, -0.9, fract(uRippleTime * speed));
                 float hw = uRippleHw;
                 float pulse = smoothstep(waveFront - hw, waveFront, dist)
-                            * smoothstep(waveFront + hw, waveFront, dist);
+                            * (1.0 - smoothstep(waveFront, waveFront + hw, dist));
                 outRGB += vec3(0.773, 1.0, 0.796) * pulse * pulse * uRippleIntensity * outA;
             }
         #endif

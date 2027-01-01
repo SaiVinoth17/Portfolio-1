@@ -1,3 +1,4 @@
+import { labels, readMode, storageKey, type Mode } from "./quality";
 import { FlightButton } from "./FlightButton";
 import { createRoot } from "react-dom/client";
 import {
@@ -65,6 +66,17 @@ const captions = [
   "Introducing... Aevion.",
   "AEVION WORLD",
 ];
+// Start the two largest opening textures alongside the lazy renderer chunk.
+if (webgl && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  for (const file of ["frost.webp", "frost_normal.webp"]) {
+    const link = document.createElement("link");
+    link.rel = "preload";
+    link.as = "fetch";
+    link.crossOrigin = "anonymous";
+    link.href = "/reference/assets/textures/" + file;
+    document.head.append(link);
+  }
+}
 function App() {
   const [immersive, enable] = useState(
     webgl && !matchMedia("(prefers-reduced-motion: reduce)").matches,
@@ -72,6 +84,8 @@ function App() {
   const [active, setActive] = useState(0);
   const { muted, mute } = useSound(immersive);
   const [panel, open] = useState(-2);
+  const [graphics, setGraphics] = useState(readMode);
+  const [remaining, setRemaining] = useState(99);
   const [ready, setReady] = useState(false);
   const [menu, setMenu] = useState(false);
   const [cityVisible, setCityVisible] = useState(false);
@@ -106,7 +120,8 @@ function App() {
   useEffect(() => {
     if (project) {
       setAiOpen(false);
-      dialog.current?.showModal();
+      if (!dialog.current?.open) dialog.current?.showModal();
+      dialog.current?.scrollTo(0, 0);
       scroll.current?.stop();
     } else {
       dialog.current?.close();
@@ -208,9 +223,16 @@ function App() {
       }}
     >
       <Suspense fallback={null}>
-        <World fail={() => enable(false)} />
+        <World fail={() => {
+          setReady(false);
+          setRemaining(99);
+          setCityVisible(false);
+          setMenu(false);
+          setAiOpen(false);
+          open(-2);
+          enable(false);
+        }} onProgress={setRemaining} />
       </Suspense>
-      <div className="progress" />
       <section className="hero" aria-label="Draw an orbit">
         <div
           className="portal"
@@ -230,7 +252,7 @@ function App() {
             onPointerDown={(e) => e.stopPropagation()}
             onClick={begin}
           >
-            {ready ? "DRAW AN ORBIT" : "LOADING..."}
+            {ready ? "DRAW AN ORBIT" : <span aria-label="Loading">{remaining}</span>}
           </button>
         </div>
       </section>
@@ -238,7 +260,7 @@ function App() {
         <section key={title} aria-label={title} className="screen">
           {(i === 0 || i === 2) && (
             <FlightButton
-              duration={1500}
+              duration={i === 0 ? 3000 : 1500}
               onTravel={() => scroll.current?.completeHold(i + 1)}
             >
               TAP
@@ -320,17 +342,36 @@ function App() {
           ))}
         </div>
       </footer>
+      <label className="graphics" onClick={event => event.stopPropagation()}>
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+          <path d="M3 7h5m4 0h9M3 17h10m4 0h4" />
+          <circle cx="10" cy="7" r="2.6" /><circle cx="15" cy="17" r="2.6" />
+        </svg>
+        <select aria-label="Graphics quality" value={graphics}
+          onKeyDown={event => event.stopPropagation()}
+          onChange={event => {
+            const mode = event.currentTarget.value as Mode;
+            setGraphics(mode);
+            try { localStorage.setItem(storageKey, mode); } catch { /* Session only. */ }
+            window.dispatchEvent(new CustomEvent("graphicschange", { detail: mode }));
+          }}>
+          {Object.entries(labels).map(([key, label]) =>
+            <option key={key} value={key}>{label}</option>)}
+        </select>
+      </label>
       <header>
-        <button className="sound" aria-label={muted ? "Unmute audio" : "Mute audio"} onClick={() => mute(!muted)}>
-          {muted ? "Sound off" : "Sound on"}
+        <button className="sound" aria-pressed={!muted} aria-label={muted ? "Unmute audio" : "Mute audio"} onClick={() => mute(!muted)}>
+          <svg aria-hidden="true" width="20" height="12" viewBox="0 0 20 12">
+            <path d="M1 6 Q5 0 10 6 T19 6" stroke="currentColor" strokeWidth="1.7" fill="none" strokeLinecap="round" />
+          </svg>
         </button>
         <button
           className="status"
           onClick={() => scroll.current?.next()}
           aria-label="Advance within scene"
         >
+          <span className="progress" aria-hidden="true" />
           {active === 5 ? "AEVION WORLD" : "SCROLL"}
-          <span>⌄</span>
         </button>
         <div className="counter">
           <img src="/reference/assets/ui/xp.webp" alt="" />
@@ -395,7 +436,7 @@ function App() {
               setMenu(!menu);
             }}
           >
-            ☰
+            <span aria-hidden="true">═</span>
           </button>
         </div>
         {aiMounted && (
@@ -453,6 +494,14 @@ function App() {
               ×
             </button>
             <ProjectDetails project={project} />
+            <div className="project-steps" data-lenis-prevent>
+              <button onClick={() => open((panel + buildings.length - 1) % buildings.length)}>
+                Previous project
+              </button>
+              <button onClick={() => open((panel + 1) % buildings.length)}>
+                Next project
+              </button>
+            </div>
           </article>
         )}
       </dialog>

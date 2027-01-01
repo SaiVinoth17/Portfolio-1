@@ -61,10 +61,11 @@ export function quad(scene: T.Scene, mat: T.ShaderMaterial) {
   scene.add(mesh);
   return mat.uniforms;
 }
+export const cityZoom = 1.0;
 export function production(
   gl: T.WebGLRenderer,
+  onProgress: (value: number) => void,
   anisotropy = gl.capabilities.getMaxAnisotropy(),
-  msaaSamples = 0,
 ) {
   const draco = new DRACOLoader()
     .setDecoderPath({
@@ -120,7 +121,9 @@ export function production(
           return;
         }
         textures.add(map);
-        map.anisotropy = anisotropy;
+        // Anisotropic filtering benefits oblique surfaces, not screen-space lookups.
+        if (/world|board-certificates|leather-money|shards-petals|human_hands/.test(path))
+          map.anisotropy = anisotropy;
         // The aerial view can already be drawing when the city finishes decoding.
         // Publish that sampler only after its scheduled transfer has completed.
         if (index === 5) {
@@ -211,24 +214,31 @@ export function production(
     (map) => (gardenU.uAtlas.value = map),
   );
   const mint = new T.MeshMatcapMaterial({ side: T.DoubleSide });
-  // Add sculpted jade-porcelain Fresnel rim and subtle crevice contrast to the matcap hand
-  // so it sits naturally beside the photographically baked human hand.
-  mint.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      "#include <dithering_fragment>",
-      `{
-        vec3 nrm = normalize(vNormal);
-        float rim = pow(1.0 - clamp(abs(nrm.z), 0.0, 1.0), 2.1);
-        float low = smoothstep(0.2, -0.8, nrm.y);
-        // Cool aqua-cyan bounce light on lower knuckles matches the garden pond reflection.
-        vec3 bounce = mix(vec3(0.12, 0.44, 0.28), vec3(0.18, 0.62, 0.60), low);
-        gl_FragColor.rgb = mix(gl_FragColor.rgb * 0.94, gl_FragColor.rgb * 1.16 + bounce, rim * 0.48);
-      }
-      #include <dithering_fragment>`,
-    );
+  // Separate material so the garden reveal cannot dim the loader on replay.
+  const reachingHand = new T.MeshMatcapMaterial({ transparent: true, side: T.FrontSide });
+  const reach = (p: number) => smooth(gardenTime(p), .78, .97);
+  // Sculpted jade-porcelain Fresnel rim + pond-reflected cyan bounce on lower knuckles.
+  const applyJadeRim = (mat: T.MeshMatcapMaterial) => {
+    mat.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        "#include <dithering_fragment>",
+        `{
+          vec3 nrm = normalize(vNormal);
+          float rim = pow(1.0 - clamp(abs(nrm.z), 0.0, 1.0), 2.1);
+          float low = smoothstep(0.2, -0.8, nrm.y);
+          vec3 bounce = mix(vec3(0.12, 0.44, 0.28), vec3(0.18, 0.62, 0.60), low);
+          gl_FragColor.rgb = mix(gl_FragColor.rgb * 0.94, gl_FragColor.rgb * 1.16 + bounce, rim * 0.48);
+        }
+        #include <dithering_fragment>`,
+      );
+    };
   };
+  applyJadeRim(mint);
+  applyJadeRim(reachingHand);
   texture(0, "textures/matcap-hand.webp", (map) => {
     map.colorSpace = T.SRGBColorSpace;
+    reachingHand.matcap = map;
+    reachingHand.needsUpdate = true;
     mint.matcap = map;
     mint.needsUpdate = true;
   });
@@ -279,16 +289,10 @@ export function production(
         0.3 * Math.max(pressure, smooth(p, 1.34, 1.54))
       );
     }
-    const gate = T.MathUtils.clamp((p - 1.49) / 0.17, 0, 1);
-    const handStart = 4.73333333 / 16.33333333;
-    if (p < 1.66)
-      return (gate < 0.3 ? gate : 1 - (1 - gate) ** 2 / 0.7) * handStart;
-    return (
-      handStart +
-      0.9 *
-        (1 - handStart) *
-        T.MathUtils.clamp(p < 2 ? (p - 1.66) / 0.68 : 0.5 + (p - 2) / 0.8, 0, 1)
-    );
+    // Enter on the fingertip close-up and pull back as the shards rise.
+    if (p < 1.66) return .03 * smooth(p, 1.49, 1.66);
+    const glass = p < 2 ? Math.max(0, p - 1.69) / .62 : .5 + (p - 2) / .8;
+    return T.MathUtils.lerp(.03, .903, unit(glass));
   };
   let lastRig = -1;
   const rigPhase = [0, 0, 0];
@@ -312,11 +316,7 @@ export function production(
         const f = rigPhase[i];
         m.uniforms.uRippleTime.value = travel.pose * 3;
         m.uniforms.uRippleIntensity.value = i === 1 ? travel.pose : 0;
-        m.uniforms.uRippleResolution.value.set(
-          gl.domElement.width,
-          gl.domElement.height,
-        );
-        m.uniforms.uOpacity.value = i === 2 ? 1 - smooth(p, 2.28, 2.4) : 1;
+        m.uniforms.uOpacity.value = i === 2 ? 1 - smooth(p, 2.36, 2.4) : reach(p);
         m.uniforms.uRippleHw.value = 0.75 - 0.55 * travel.pose;
         scrub(i === 1 ? f : (f * 16.33333333) / 15.54166667);
         const frames = handFrames[i - 1],
@@ -372,8 +372,12 @@ export function production(
       });
     });
   }
-  model(1, "models/fancy_hand_2", mint, (_, scrub) =>
-    updates[1].push(() => scrub(rigPhase[1])),
+  model(1, "models/fancy_hand_2", reachingHand, (root, scrub) =>
+    updates[1].push((p) => {
+      reachingHand.opacity = reach(p);
+      root.visible = reachingHand.opacity > 0;
+      scrub(rigPhase[1]);
+    }),
   );
   const trail = document.createElement("canvas");
   trail.width = 768;
@@ -381,12 +385,31 @@ export function production(
   const ink = trail.getContext("2d")!;
   const trace = new T.CanvasTexture(trail);
   textures.add(trace);
+  // Put the studio mark behind the ice so it refracts with the hand.
+  const mark = document.createElement("canvas");
+  mark.width = 1024;
+  mark.height = 256;
+  const label = new T.CanvasTexture(mark);
+  textures.add(label);
+  const paintMark = () => {
+    const ctx = mark.getContext("2d")!;
+    ctx.clearRect(0, 0, mark.width, mark.height);
+    ctx.font = "bold 254px Supply, sans-serif";
+    ctx.fillStyle = "white";
+    ctx.fillText("AEVION", 10, 220, 1000);
+    label.needsUpdate = true;
+  };
+  paintMark();
+  document.fonts.load("254px Supply").then(() => {
+    if (!closed) paintMark();
+  });
   const ice = new T.Scene();
   const frostU = quad(
     ice,
     shader(frost, {
       tDiffuse: null,
       uTrailTexture: trace,
+      uMark: label,
       uFrostTexture: null,
       uIceNormalTxt: null,
       uFrostCoverScale: vec(1, 1),
@@ -396,7 +419,7 @@ export function production(
       uHasFrostTexture: 1,
       uHasIceNormal: 1,
       uLoadProgress: 1,
-      uDisplacement: 0.05,
+      uDisplacement: 0.065,
       uOpacity: 1,
       uMelt: 0,
       uLightIntensity: 1,
@@ -418,7 +441,8 @@ export function production(
   quad(
     scenes[0],
     shader(
-      `varying vec2 vUv;void main(){gl_FragColor=vec4(mix(vec3(.27,.68,.53),vec3(.006,.052,.03),vUv.y),1.);}`,
+      `varying vec2 vUv;void main(){gl_FragColor=vec4(mix(vec3(.075,.37,.28),vec3(.014,.11,.079),vUv.y)
+        + vec3(.43,.54,.48)*exp(-4.3*dot(vUv-vec2(.5,-.13),vUv-vec2(.5,-.13))),1.);}`,
       {},
     ),
   );
@@ -435,13 +459,13 @@ export function production(
         .multiplyScalar(2)
         .add(c.position);
       root.position.copy(cursor);
-      if (handEnter < 0) handEnter = t;
       root.position.y -=
-        3 * (Math.max(0, 1 - (t - handEnter) / 0.9) ** 3 + smooth(p, 0, 0.28));
+        3 * (Math.max(0, 1 - Math.max(0, t - handEnter - 0.65) / 0.9) ** 3 + smooth(p, 0, 0.28));
       root.scale.setScalar(6);
     }),
   );
   const video = document.createElement("video");
+  video.preload = "auto";
   video.muted = video.loop = video.playsInline = true;
   jobs[2].push(async () => {
     video.src = base + "videos/stage2_background_video-desktop.mp4";
@@ -452,19 +476,25 @@ export function production(
   const red = quad(
     scenes[2],
     shader(
-      `varying vec2 vUv;uniform sampler2D film,velvet;uniform float progress,uHasVideo;
- void main(){vec2 uv=vUv-.5;
- vec3 velvetCol=texture2D(velvet,vUv).rgb;
- vec3 fallbackRed=mix(vec3(.08,.010,.008),velvetCol,.55);
- vec3 liveFilm=mix(fallbackRed,texture2D(film,vUv).rgb,uHasVideo);
- vec3 c=mix(liveFilm,velvetCol,progress);
+      `varying vec2 vUv;uniform sampler2D film,velvet,poster;uniform float progress;
+ uniform bool hasFrame;
+ uniform vec2 cover;
+ void main(){
+   vec2 uv=vUv-.5;
+   vec2 coord=uv*cover+.5;
+   vec3 c=texture2D(velvet,coord).rgb;
+   if(progress<1.) {
+     vec3 frame=hasFrame ? texture2D(film,coord).rgb : texture2D(poster,coord).rgb;
+     c=mix(frame,c,progress);
+   }
  gl_FragColor=vec4(pow(max(c,vec3(0.)),vec3(2.2))+.066*vec3(1.,.025,.009)*exp(-4.*length(uv)),1.);}`,
-      { film, velvet: null, progress: 0, uHasVideo: 0 },
+      { film, poster: null, velvet: null, progress: 0, cover: vec(1, 1), hasFrame: false },
     ),
   );
-  updates[2].push(() => {
-    const ready = video.readyState >= 2 ? 1 : 0;
-    red.uHasVideo.value = T.MathUtils.lerp(red.uHasVideo.value, ready, ready ? 0.18 : 1);
+  texture(2, "textures/stage2-poster.webp", (m) => {
+    m.generateMipmaps = false;
+    m.minFilter = T.LinearFilter;
+    red.poster.value = m;
   });
   texture(2, "textures/stage2_background2.webp", (m) => (red.velvet.value = m));
   // Procedural studio environment map (zero download bytes) gives Stage 2 glass shards
@@ -505,6 +535,8 @@ export function production(
     envMapIntensity: 1.5,
     depthWrite: false,
   });
+  // Thin transparent fracture faces share a single double-sided draw.
+  glass.forceSinglePass = true;
   scenes[2].add(new T.HemisphereLight(0xffffff, 0xff3022, 2.5));
   const lamp = new T.DirectionalLight(0xffbe89, 4);
   lamp.position.set(1, 3, 4);
@@ -522,7 +554,7 @@ export function production(
     gl.extensions.has("EXT_color_buffer_half_float")
       ? T.HalfFloatType
       : T.UnsignedByteType;
-  const refractionPass = refraction(rtType, msaaSamples);
+  const refractionPass = refraction(rtType);
   model(2, "models/glass_shards", refractionPass.material, (root) =>
     updates[2].push(refractionPass.bind(root)),
   );
@@ -586,7 +618,13 @@ export function production(
         (0.65 - 34.6 * (1 - t)) *
           smooth(t, 0.88, 0.95) *
           (1 - smooth(gate, 0, 0.35));
-      chain.visible = exit.visible = t >= 0.85;
+      // Keep the distant vanishing point clear until the last caption recedes.
+      foil.opacity = Math.max(smooth(t, .95, 1), smooth(hold, 0, .3));
+      chain.visible = foil.opacity > 0;
+      const aperture = innerWidth <= 768 ? .66 : .84;
+      chain.scale.set(aperture, aperture, 1);
+      exit.scale.setScalar(aperture * (.28 + .72 * foil.opacity));
+      exit.visible = t >= 0.85;
       chain.rotation.z = -0.91 + gate * gate * 2.5;
       light.position.set(0, 0, c.position.z + 1.4);
       exit.position.set(0, 0, c.position.z + 5.6);
@@ -598,8 +636,8 @@ export function production(
       u.uPulseGain.value = 6 * (1 + 1.5 * hold);
       u.uBandOrigin.value = chain.position.z;
       u.uPlaneGlowZ.value = c.position.z + 7;
-      u.uPlaneGlowStrength.value = 0.9 + gate * 9;
-      u.uPlaneGlowWidth.value = 2 + gate * 6;
+      u.uPlaneGlowStrength.value = 0.72 + gate * 8;
+      u.uPlaneGlowWidth.value = 1.7 + gate * 5.4;
     });
   });
   const tunnel = quad(
@@ -669,7 +707,7 @@ export function production(
     pen.fillText("Explore My Work    Explore My Work", 512, 49, 1010);
     const bannerTex = new T.CanvasTexture(band);
     bannerTex.wrapS = T.RepeatWrapping;
-    bannerTex.anisotropy = anisotropy;
+    bannerTex.anisotropy = Math.min(4, anisotropy);
     textures.add(bannerTex);
     const signsTex = citySigns();
     signsTex.anisotropy = anisotropy;
@@ -686,17 +724,17 @@ export function production(
       return mix(texture2D(surface, uv).rgb, decal.rgb, decal.a);
     }
     uniform float clock;
-    vec3 illuminate(vec3 c, vec2 uv, float glowAmt){
+    vec3 illuminate(vec3 c, vec2 uv, float reveal){
       vec2 q=(uv-.5)*vec2(2.,1.);
       float shaft = (1.-smoothstep(.10,.14,abs(q.x)))*smoothstep(-.025,.10,q.y)*(1.-smoothstep(.16,.32,q.y));
       float column=.55+.18*sin(q.x*434.+clock)+.07*cos(q.x*781.-clock);
-      // Balanced radiant emerald dome glow matching D:\zero\world.jpg while preserving dome louvers & signage.
-      vec3 glow=vec3(.28,.98,.34)*(.52*exp(-88.*dot(q,q))+shaft*column*.16)*glowAmt;
+      // Radiant emerald dome glow matching world.jpg while keeping dome louvers & signage sharp.
+      vec3 glow=vec3(.28,.98,.34)*(.52*exp(-88.*dot(q,q))+shaft*column*.16)*reveal;
       float x=q.x/.118;
       float y=(q.y+.039*sqrt(max(0.,1.-x*x)))/.038+.5;
       float ink=texture2D(banner,vec2(asin(clamp(x,-1.,1.))*.15915+clock*.043,y)).a;
       ink*=(1.-smoothstep(.92,1.,abs(x)))*step(0.,y)*step(y,1.);
-      return mix(c*mix(1.,.86,glowAmt)+glow,vec3(.008,.055,.018),ink*.82*glowAmt);
+      return mix(c*mix(1.,.86,reveal)+glow,vec3(.008,.055,.018),ink*.82*reveal);
     }`;
   const aerial = quad(
     scenes[4],
@@ -704,12 +742,11 @@ export function production(
       `
    ${plaza} varying vec2 vUv;uniform sampler2D city;uniform float progress,aspect;
    void main(){
-   vec2 uv=.5+(vUv-.5)*min(vec2(aspect*.5,2./aspect),1.)/(1.+1.52*smoothstep(0.,1.,progress));
+   vec2 uv=.5+(vUv-.5)*min(vec2(aspect*.5,2./aspect),1.)/(1.+1.52*smoothstep(0.,.61,progress));
    vec3 c=citySurface(city,uv);
    float d=length((vUv-.5)*vec2(aspect,1.));
-   float glowReveal=smoothstep(.45,.92,progress);
-   c=illuminate(c*(1.-.22*smoothstep(.25,.82,d)),uv,glowReveal);
-   gl_FragColor=vec4(mix(vec3(1.),c,smoothstep(.43,.74,progress)),1.);
+   c=illuminate(c*(1.-.18*smoothstep(.28,.86,d)),uv,smoothstep(.994,1.,progress));
+   gl_FragColor=vec4(mix(vec3(1.),c,smoothstep(.11,.45,progress)),1.);
    }`,
       { banner: null, signs: null, clock: 0, city: null, progress: 0, aspect: 1 },
     ),
@@ -797,7 +834,12 @@ export function production(
           vec2 lightUV=(vec2(facing,n.y*.5+.5)*127.+.5)/128.;
           vec4 light=texture2D(irradiance,lightUV);
           float ao=texture2D(occlusion,origin+clamp(surface,0.,1.)*(504./1024.)).r;
-          gl_FragColor=vec4(mix(pigment*(light.rgb*ao+light.a*key),vec3(1.),.87),1.);
+          // Tint the stock before lighting so even pale folds retain their shadows.
+          vec3 stock=mix(vec3(1.),pigment,.46);
+          // Cloud bounce fills recesses that the directional probe cannot see.
+          vec3 bounce=vec3(.40,.47,.53)*(.9-.1*n.y);
+          vec3 diffuse=mix(bounce,light.rgb,ao)+light.a*key*mix(.45,1.,ao);
+          gl_FragColor=vec4(stock*diffuse,1.);
         }`,
     });
     model(4, "origami/" + name, mat, (root, scrub) => {
@@ -829,13 +871,16 @@ export function production(
     occlusion.value = map;
   });
   let last = 0;
-  let lastCityTime = 0;
+  const previousPoint = vec();
+  let hasPoint = false;
   const pins = Array.from(document.querySelectorAll<HTMLElement>(".city-pins > *"));
   const locations = [...buildings.map(({ roof }) => roof), [1210, 185]]
     .map(([x, y]) => [x / 1800, 1 - y / 900]);
-  const mapState = { x: 0, y: 0, zoom: 1.12 };
+  const mapState = { x: 0, y: 0, zoom: cityZoom };
   const panTarget = vec();
+  let lastCityFrame = 0;
   const clearTrail = () => {
+    hasPoint = false;
     ink.clearRect(0, 0, 768, 512);
     trace.needsUpdate = true;
   };
@@ -854,6 +899,8 @@ export function production(
     c.updateProjectionMatrix();
     pointer.copy(mouse);
     if (index === 0) {
+      if (handEnter < 0) handEnter = time;
+      frostU.uLoadProgress.value = p > 0 || tracing ? 1 : unit((time - handEnter) / 1.2);
       frostU.uAspect.value = aspect;
       frostU.uFrostCoverScale.value.set(
         Math.min(1, aspect),
@@ -862,24 +909,32 @@ export function production(
       frostU.uMelt.value = smooth(p, 0.18, 0.55) * 1.4;
       frostU.uCenterWhite.value = smooth(p, 0, 0.49) * 1.9;
       if (time - last > 0.024) {
+        const fade = 1 - Math.exp(-1.9 * (time - last));
         last = time;
         ink.globalCompositeOperation = "destination-out";
-        ink.fillStyle = "rgba(0,0,0,.045)";
+        ink.fillStyle = `rgba(0,0,0,${fade})`;
         ink.fillRect(0, 0, 768, 512);
         if (tracing) {
+          // Connect samples in viewport units, including on slow frames.
+          const x = (mouse.x + 1) * aspect * 256, y = (1 - mouse.y) * 256;
+          if (!hasPoint) previousPoint.set(x, y);
+          ink.save();
+          ink.scale(1.5 / aspect, 1);
           ink.globalCompositeOperation = "source-over";
-          ink.fillStyle = "#ff0000";
+          ink.strokeStyle = "#ff0000";
+          ink.lineCap = "round";
+          ink.lineWidth = 30;
           ink.beginPath();
-          ink.ellipse(
-            (mouse.x + 1) * 384,
-            (1 - mouse.y) * 256,
-            23 / aspect,
-            15,
-            0,
-            0,
-            Math.PI * 2,
-          );
+          ink.moveTo(previousPoint.x, previousPoint.y);
+          ink.lineTo(x, y);
+          ink.stroke();
+          ink.fillStyle = "#ffff00";
+          ink.beginPath();
+          ink.arc(x, y, 13, 0, Math.PI * 2);
           ink.fill();
+          ink.restore();
+          previousPoint.set(x, y);
+          hasPoint = true;
         }
         trace.needsUpdate = true;
       }
@@ -890,27 +945,27 @@ export function production(
       gardenU.uViewportAspect.value = Math.min(2, aspect);
       gardenU.uProgress.value = smooth(g, 0.34, 0.66);
       gardenU.uGardenWhitewash.value =
-        0.07 + 0.72 * (1 - smooth(g, 0.44, 0.77));
-      // Synchronize subtle dramatic darkening & bloom tension with hold progress.
+        0.085 + 0.705 * (1 - smooth(g, 0.44, 0.8));
       gardenU.uGardenBright.value = 1 - 0.34 * hold;
       gardenU.uGardenBloom.value = 0.15 + 0.18 * hold;
     }
     if (index >= 4) (index === 4 ? aerial : city).clock.value = time;
     if (index === 5) {
-      const cityDt = lastCityTime ? Math.min(0.08, Math.max(0.001, time - lastCityTime)) : 1 / 60;
-      lastCityTime = time;
-      const zoomBlend = 1 - Math.exp(-cityDt * 7.8);
-      const panBlend = 1 - Math.exp(-cityDt * 9.8);
+      const frames = Math.min(0.1, Math.max(0.001, time - lastCityFrame)) * 60;
+      lastCityFrame = time;
       city.aspect.value = aspect;
       city.zoom.value =
         p < 4.8
           ? 2.52
           : T.MathUtils.lerp(
               city.zoom.value,
-              mapState.zoom + 1.4 * (1 - smooth(p, 4.8, 5)),
-              zoomBlend,
+              T.MathUtils.lerp(2.52, mapState.zoom, smooth(p, 4.8, 5)),
+              1 - Math.pow(0.88, frames),
             );
-      city.pan.value.lerp(panTarget.set(mapState.x, mapState.y), panBlend);
+      city.pan.value.lerp(
+        panTarget.set(mapState.x, mapState.y),
+        1 - Math.pow(0.85, frames),
+      );
       const w = Math.min(1, aspect / 2) / city.zoom.value,
         h = Math.min(1, 2 / aspect) / city.zoom.value;
       pins.forEach((pin, j) => {
@@ -931,6 +986,12 @@ export function production(
             : "hidden";
       });
     }
+    if (index === 1 || index === 2)
+      skins[index - 1].uniforms.uRippleResolution.value.set(target.width, target.height);
+    if (index === 2) {
+      red.cover.value.set(Math.min(1, aspect * 9 / 16), Math.min(1, 16 / (9 * aspect)));
+      red.hasFrame.value = video.readyState >= video.HAVE_CURRENT_DATA;
+    }
     for (const update of updates[index]) update(p, time, mouse);
     if (index === 2 && p >= 1.66)
       return refractionPass.render(
@@ -945,7 +1006,15 @@ export function production(
   }
   function load(index: number) {
     if (index >= 4) ensureCityGraphics();
-    const work = mapLimited(jobs[index], index === 0 ? 4 : 3).then(
+    let remaining = jobs[index].length + 1;
+    const work = mapLimited(jobs[index].map(start => async () => {
+      await start();
+      if (!closed && index === 0) {
+        // Keep one step for shader compilation and the first frame.
+        remaining--;
+        onProgress(Math.round(99 * remaining / (jobs[0].length + 1)));
+      }
+    }), index === 0 ? 4 : 3).then(
       async () => {
         if (closed) return;
         if (index === 3)
@@ -983,7 +1052,7 @@ export function production(
     titles,
     ready: load(0),
     advance(position: number, onError: () => void) {
-      if (position > 3.4 || position < 0.9) refractionPass.release();
+      if (travel.position > 2.6 || travel.position < 1.34) refractionPass.release();
       for (let stage = 1; stage < thresholds.length; stage++) {
         if (position >= thresholds[stage] && !loading[stage])
           load(stage).catch(() => {

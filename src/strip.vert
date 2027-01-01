@@ -16,7 +16,7 @@ precision highp float;
         vec3 displaced = vec3(position.x, position.y, position.z + waveZ);
         float dzdx = uWaviness * (cos(p1) * 5.0 * 3.0 + cos(p2) * 3.0 * 2.0);
         float dzdy = uWaviness * (cos(p1) * 3.0 * 3.0 - cos(p2) * 4.0 * 2.0 + cos(p3) * 6.0 * 1.5);
-        vec3 surfNormal = normalize(vec3(-dzdx, -dzdy, 1.0));
+        vec3 surfNormal = normalize(vec3(-dzdx, -dzdy / 1.8, 1.0));
         vec3 viewNormal = normalize(normalMatrix * surfNormal);
         vMatcapUv = viewNormal.xy * 0.5 + 0.5;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(displaced, 1.0);

@@ -219,7 +219,7 @@ export function paperField(
         uSeed: { value: seed },
         uWaviness: { value: torn ? 0.012 + 0.008 * seed : 0.015 + 0.01 * seed },
         uMatcapStrength: { value: 1 },
-        uBrightness: { value: 1 },
+        uBrightness: { value: torn ? 1.15 : 1.35 },
         uTime: { value: 0 },
         uTexOffset: { value: new T.Vector2(x, y) },
         uTexScale: { value: new T.Vector2(w, h) },
@@ -269,7 +269,8 @@ export function paperField(
       );
       uniforms.uTime.value = time;
       uniforms.uShredProgress.value = unit((t - 0.45) / 0.45) * 2.5;
-      uniforms.uOpacity.value = T.MathUtils.smoothstep(t, 0.39, 0.485);
+      uniforms.uOpacity.value = T.MathUtils.smoothstep(t, 0.39, 0.485) *
+        (1 - T.MathUtils.smoothstep(t, torn ? 0.82 : 0.49, torn ? 0.95 : 0.61));
       mesh.visible = t > 0.43 && t < 0.95;
     }
   };
